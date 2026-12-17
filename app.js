@@ -1,6 +1,5 @@
 const $=s=>document.querySelector(s),main=$('main'),modal=$('dialog');
 const paths={
-logo:'M2 6h13V2l8 6-8 6v-4H2z M22 15H9v-4l-8 6 8 6v-4h13z',
 swap:'M3 7h17l-4-4M21 17H4l4 4',
 market:'M4 12v9h16v-9M2 9l2-6h16l2 6a3.33 3.33 0 0 1-6.67 0 3.33 3.33 0 0 1-6.66 0A3.33 3.33 0 0 1 2 9M9 21v-6h6v6',
 chat:'M21.5 11.5a9.5 9.5 0 0 1-14 8.4L2 22l1.8-5A9.5 9.5 0 1 1 21.5 11.5Z',
@@ -20,7 +19,7 @@ filter:'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 
 sort:'M7 21V3L3 7M17 3v18l4-4',user:'M17 8a5 5 0 1 1-10 0 5 5 0 1 1 10 0M3 22a9 7 0 0 1 18 0',
 eye:'M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
 send:'m2 10 20-8-8 20-3-9zM11 13 22 2'};
-const ic=k=>`<svg viewBox="0 0 24 24" fill="${k==='logo'?'currentColor':'none'}" stroke="currentColor" stroke-width="${k==='logo'?.55:1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
+const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const btn=(a,t,c='',label='')=>`<button type="button" class="${c}" data-action="${esc(a)}" ${label?'aria-label="'+esc(label)+'"':''}>${t}</button>`;
 const options=(list,value)=>list.map(x=>`<option ${x===value?'selected':''}>${esc(x)}</option>`).join('');
@@ -33,7 +32,7 @@ function popup(html){modal.innerHTML=btn('close',ic('x'),'close circle','Schlies
 function nav(){
  const navBtn=(p,i,s)=>btn(p,ic(i)+s,page===p?'selected':'');
  const market=navBtn('market','market','Markt'),fav=navBtn('likes','heart','Merkliste'),chat=ic('chat')+'Chats'+(uid()==='Lukas'&&!read('seen',false)?'<span class="count">1</span>':'');
- $('header').innerHTML=`<div class="bar">${btn('reset',ic('logo')+'Tauschrausch','logo')}<nav>${market+btn('chats',chat,page==='chats'?'selected':'')+fav}</nav><div class="actions row">${btn('new',ic('plus')+'Inserat erstellen','primary')}${uid()?btn('account',avatar()+ic('down'),'account','Konto'):btn('account','Anmelden','secondary')}</div>${btn('chats',chat,'mobile')}</div>`;
+ $('header').innerHTML=`<div class="bar">${btn('reset','<span class="brand-mark"></span><span class="brand-word"></span>','logo','Tauschrausch')}<nav>${market+btn('chats',chat,page==='chats'?'selected':'')+fav}</nav><div class="actions row">${btn('new',ic('plus')+'Inserat erstellen','primary')}${uid()?btn('account',avatar()+ic('down'),'account','Konto'):btn('account','Anmelden','secondary')}</div>${btn('chats',chat,'mobile')}</div>`;
  $('#mobile').innerHTML=market+btn('new',ic('plus')+'Inserat','plus')+fav+navBtn('account','user','Konto')
 }
 const badge=i=>`<span class="badge ${i.gift?'gift':''}">${i.gift?ic('gift')+'Gratis':ic('swap')+'Tauschen'}</span>`;
@@ -48,7 +47,7 @@ function feed(){
  $('#heading').textContent=q.trim()||Object.values(filters).some(Boolean)?list.length+' Treffer':cat==='Alle'?'Für dich':cat
 }
 function market(){
- main.innerHTML=`<section class="hero"><img src="hero.jpg" alt=""><svg class="doodle" viewBox="0 0 600 300" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M143 70l-20-13m36-4-6-23m-23 67-28-3M511 225q33-3 35-35 1 32 31 35-29 1-31 32-2-31-35-32Z" /><path d="M15 155c26-54 83-44 70-20-12 20-38-26 26-24m-15-12 16 12-17 10" /></svg><h1>Gute Dinge.<br><span>Zweite Runde.</span></h1><p>Tausche oder verschenke Dinge in deiner Nähe.</p><form id="search" class="search row">${ic('search')}<input aria-label="Inserate suchen" type="search" placeholder="Was suchst du?" value="${esc(q)}"><button class="primary">Suchen</button></form></section>
+ main.innerHTML=`<section class="hero"><img src="hero.jpg?v=olive1" alt=""><h1>Gute Dinge?<br><span>Zweite Runde.</span></h1><p>Tausche und verschenke Dinge in deiner Nähe. <span>Ganz ohne Geld.</span></p><form id="search" class="search row">${ic('search')}<input aria-label="Inserate suchen" type="search" placeholder="Inserate suchen" value="${esc(q)}"><button class="primary">Suchen</button></form></section>
  <div class="chips row"><div class="scroll">${cats.map((c,j)=>btn('cat:'+c,ic(icons[j])+c,'chip '+(cat===c?'on':''))).join('')}</div>${btn('filters',ic('filter')+'Filter','chip filter '+(Object.values(filters).some(Boolean)?'on':''),'Filter')}</div>
  <div class="section spread"><h2 id="heading"></h2><label class="sort">${ic('sort')}<select aria-label="Sortieren">${options(['Neueste','Älteste','Titel A–Z'],order)}</select>${ic('down')}</label></div><div id="results" class="grid"></div>`;
  $('.search input').oninput=e=>{q=e.target.value;feed()};$('.sort select').onchange=e=>{order=e.target.value;feed()};feed()
@@ -62,7 +61,7 @@ function filterBox(){
 }
 function auth(reg){
  const pass=(key,title)=>`<label class="field">${title}<span><input name="${key}" type="password" required autocomplete="${reg?'new':'current'}-password">${btn('eye',ic('eye'),'','Passwort anzeigen oder verbergen')}</span></label>`;
- popup(`<form class="stack" id="${reg?'signup':'login'}"><h2>${reg?'Konto erstellen':'Anmelden'}</h2><img src="hero.jpg" class="authpic" alt="">${demo?'<p class="note">Lokale Demo auf diesem Gerät. Verwende zum Testen eine erfundene E-Mail und ein eigenes Testpasswort.</p>':''}${field('E-Mail','email','','type="email" autocomplete="email" required')}${reg?'<div class="pair">'+field('Anzeigename','nickname','','required maxlength="25"')+field('Alter','age','','type="number" min="1" max="120" required')+'</div>':''}${pass('password','Passwort')}${reg?'<small>Mindestens 10 Zeichen mit Gross- und Kleinbuchstaben und einer Zahl.</small>'+pass('repeat','Passwort bestätigen'):''}${submit(reg?'Konto erstellen':'Anmelden')}${reg?btn('login','Schon ein Konto? Anmelden','link'):btn('signup','Konto erstellen','link')}${demo?btn('demo','Als Lukas ausprobieren','secondary'):''}</form>`)
+ popup(`<form class="stack" id="${reg?'signup':'login'}"><h2>${reg?'Konto erstellen':'Anmelden'}</h2><img src="hero.jpg?v=olive1" class="authpic" alt="">${demo?'<p class="note">Lokale Demo auf diesem Gerät. Verwende zum Testen eine erfundene E-Mail und ein eigenes Testpasswort.</p>':''}${field('E-Mail','email','','type="email" autocomplete="email" required')}${reg?'<div class="pair">'+field('Anzeigename','nickname','','required maxlength="25"')+field('Alter','age','','type="number" min="1" max="120" required')+'</div>':''}${pass('password','Passwort')}${reg?'<small>Mindestens 10 Zeichen mit Gross- und Kleinbuchstaben und einer Zahl.</small>'+pass('repeat','Passwort bestätigen'):''}${submit(reg?'Konto erstellen':'Anmelden')}${reg?btn('login','Schon ein Konto? Anmelden','link'):btn('signup','Konto erstellen','link')}${demo?btn('demo','Als Lukas ausprobieren','secondary'):''}</form>`)
 }
 function detail(i){
  if(!i)return toast('Dieses Inserat ist nicht mehr verfügbar.');
