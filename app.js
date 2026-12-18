@@ -170,13 +170,21 @@ function editor(i={}){
  ${field('Strasse und Hausnummer','street',read('address-'+uid()+'-'+i.id,''),'placeholder="Optional · nur auf diesem Gerät" maxlength="120"')}${demo?'':'<p class="note">Foto, Anzeigename, PLZ, Ort und Beschreibung sind öffentlich sichtbar. Deine Strasse bleibt auf diesem Gerät.</p>'}${submit(i.id?'Änderungen speichern':'Veröffentlichen')}</form>`);
  if(picture)$('.upload').style.backgroundImage='url("'+picture+'")';
  $('.upload input').onchange=async e=>{
- const f=e.target.files[0];if(!f)return;
- picture='';$('#editor button').disabled=true;
+ const input=e.target,f=input.files[0],form=input.form;if(!f)return;
+ const button=form.querySelector('button'),preview=form.querySelector('.upload');
+ input.disabled=true;button.disabled=true;
  try{
  const image=await createImageBitmap(f),c=document.createElement('canvas'),r=Math.min(1,900/Math.max(image.width,image.height));
- c.width=image.width*r;c.height=image.height*r;c.getContext('2d').drawImage(image,0,0,c.width,c.height);image.close();
- picture=c.toDataURL('image/jpeg',.78);$('.upload').style.backgroundImage='url('+picture+')';$('.upload span').textContent='Foto ändern';$('.error').textContent=''
- }catch{$('.error').textContent='Bitte wähle ein lesbares Bild, etwa JPG oder PNG.'}finally{$('#editor button').disabled=false}
+ c.width=Math.max(1,Math.round(image.width*r));c.height=Math.max(1,Math.round(image.height*r));
+ c.getContext('2d').drawImage(image,0,0,c.width,c.height);image.close();
+ if(!form.isConnected)return;
+ let jpeg=c.toDataURL('image/jpeg',.78);
+ if(jpeg.length>=1200000)jpeg=c.toDataURL('image/jpeg',.65);
+ picture=jpeg;preview.style.backgroundImage='url('+picture+')';preview.querySelector('span').textContent='Foto ändern';$('.error').textContent='';
+ }catch{
+   input.value='';
+   if(form.isConnected)error(Error('Bitte wähle ein lesbares Bild, etwa JPG oder PNG.'));
+ }finally{input.disabled=false;button.disabled=false}
  }
 }
 function account(){
@@ -270,7 +278,12 @@ document.addEventListener('submit',async e=>{
  if(!uid())throw Error('Bitte melde dich erneut an.');
  if(!picture||!d.title.trim()||!d.description.trim()||!d.city.trim())throw Error('Bitte ergänze Foto, Titel, Beschreibung und Ort.');
  const id=f.dataset.id||crypto.randomUUID(),{type,street,...rest}=d;
- await changeItem({...rest,id,photo:picture,gift:type==='Gratis',owner:uid(),author:session.name},f.dataset.id?'PATCH':'POST');
+ const saveButton=f.querySelector('button'),label=saveButton.textContent;
+ saveButton.textContent='Wird gespeichert …';
+ $('.error').textContent='';
+ try{
+   await changeItem({...rest,id,photo:picture,gift:type==='Gratis',owner:uid(),author:session.name},f.dataset.id?'PATCH':'POST');
+ }finally{saveButton.textContent=label}
  save('address-'+uid()+'-'+id,street);reset();toast(f.dataset.id?'Änderungen gespeichert':'Inserat veröffentlicht');break}
  case 'message':{
  if(!d.body.trim())return;const [,item,guest]=active.split(':'),nickname=guest===uid()?session.name:messages.find(m=>m.item===item&&m.guest===guest).nickname;

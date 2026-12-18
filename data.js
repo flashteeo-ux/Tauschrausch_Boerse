@@ -48,15 +48,18 @@ async function request(path, method, body, token, returnRow = false) {
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (returnRow) headers.Prefer = 'return=representation';
-  let response;
+  let response,text;
   try {
     response = await fetch(endpoint + '/' + path, {
       method, headers, body: JSON.stringify(body), cache: 'no-store'
     });
+    text = await response.text();
   } catch {
+    if (path.startsWith('rest/v1/offers') && method!=='GET') {
+      throw Error('Keine Bestätigung vom Markt erhalten. Prüfe unter «Konto», ob die Änderung gespeichert wurde.');
+    }
     throw Error('Supabase ist gerade nicht erreichbar. Bitte prüfe deine Verbindung.');
   }
-  const text = await response.text();
   let data = null;
   if (text) {
     try { data = JSON.parse(text); }
@@ -190,14 +193,34 @@ async function sync() {
   await syncMessages();
 }
 
+function jpegBlob(photo){
+  const prefix='data:image/jpeg;base64,';
+  try{
+    if(!photo.startsWith(prefix))throw Error();
+    const bytes=atob(photo.slice(prefix.length));
+    if(!bytes.length)throw Error();
+    return new Blob([Uint8Array.from(bytes,c=>c.charCodeAt(0))],{type:'image/jpeg'});
+  }catch{
+    throw Error('Das Foto konnte nicht gelesen werden. Bitte wähle es erneut aus.');
+  }
+}
+
 async function uploadPhoto(photo,user){
-  const key=user+'/'+crypto.randomUUID()+'.jpg';
-  const image=await (await fetch(photo)).blob();
+  const image=jpegBlob(photo);
   await refreshSession();
   if(uid()!==user)throw Error('Bitte melde dich erneut an.');
-  const result=await fetch(endpoint+'/'+storagePath+key,{
-    method:'POST',headers:{apikey:publicKey,Authorization:'Bearer '+session.access_token,'Content-Type':'image/jpeg'},body:image
-  });
+  const key=user+'/'+crypto.randomUUID()+'.jpg';
+  let result;
+  try{
+    result=await fetch(endpoint+'/'+storagePath+key,{
+      method:'POST',headers:{apikey:publicKey,Authorization:'Bearer '+session.access_token,'Content-Type':'image/jpeg'},body:image
+    });
+  }catch{
+    return null;
+  }
+  if(result.status>=500)return null;
+  if(result.status===401)throw Error('Bitte melde dich für den Fotoupload erneut an.');
+  if(result.status===403)throw Error('Der Fotospeicher hat den Upload für dieses Konto abgelehnt.');
   if(!result.ok)throw Error('Das Bild konnte nicht gespeichert werden. Versuche es erneut.');
   return key;
 }
@@ -213,7 +236,7 @@ async function changeItem(item,action){
     await sync();
     return;
   }
-  const user=uid(),old=get(item.id);
+  const user=uid(),old=action==='POST'?null:get(item.id);
   if(!user || (action!=='POST' && (old?.owner!==user || !available(old)))){
     throw Error('Dieses Inserat kannst du nicht mehr ändern.');
   }
@@ -221,11 +244,20 @@ async function changeItem(item,action){
   const fields={title,description,category,quality,city,zip,gift};
   if(action==='POST')Object.assign(fields,{id,author:session.name});
   const previous=old?.photos||[];
+  const newPhoto=action!=='DELETE' && photo!==old?.photo;
   let upload;
-  if(action!=='DELETE' && photo!==old?.photo){
+  if(newPhoto){
     upload=await uploadPhoto(photo,user);
-    fields.photo=upload;
-    fields.photos=[upload,...previous.slice(1)];
+    if(upload){
+      fields.photo=upload;
+      fields.photos=[upload,...previous.slice(1)];
+    }else{
+      // The offers table also accepts a single inline JPEG below 1,200,000 characters.
+      if(previous.length>1)throw Error('Der Fotospeicher ist nicht erreichbar. Deine Galerie bleibt unverändert. Bitte versuche es später erneut.');
+      if(photo.length>=1200000)throw Error('Der Fotospeicher ist nicht erreichbar. Bitte wähle ein kleineres Foto oder versuche es später erneut.');
+      fields.photo=photo;
+      fields.photos=[];
+    }
   }
   const path='rest/v1/offers'+(action==='POST'?'':'?id=eq.'+encodeURIComponent(id));
   let rows;
@@ -242,7 +274,7 @@ async function changeItem(item,action){
   items=items.filter(x=>x.id!==id);
   if(action!=='DELETE')items.unshift(marketItem(rows[0]));
   else messages=messages.filter(m=>m.item!==id);
-  const removed=action==='DELETE'?previous:upload?previous.slice(0,1):[];
+  const removed=action==='DELETE'?previous:newPhoto?previous.slice(0,1):[];
   if(removed.length && user===uid())await removePhotos(removed).catch(()=>toast('Alte Bilder konnten nicht entfernt werden.'));
 }
 

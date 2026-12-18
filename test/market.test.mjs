@@ -8,18 +8,18 @@ const source=readFileSync(new URL('../data.js',import.meta.url),'utf8');
 function client(fetch,search=''){
   const storage=new Map();
   const context=vm.createContext({
-    URLSearchParams,location:{search,protocol:'https:'},fetch,crypto,
+    URLSearchParams,location:{search,protocol:'https:'},fetch,crypto,Blob,atob,
     localStorage:{getItem:key=>storage.get(key),setItem:(key,val)=>storage.set(key,val)}
   });
   vm.runInContext(source+'\nconst get=id=>items.find(i=>i.id===id);',context);
   return code=>vm.runInContext(code,context);
 }
 
-function market(){
+function market({upload,write}={}){
   let offers=[],messages=[];
   const requests=[];
   async function fetch(url,options){
-    if(url.startsWith('data:'))return new Response('image');
+    if(url.startsWith('data:'))throw TypeError('Failed to fetch');
     const {pathname,searchParams}=new URL(url);
     const action=options.method;
     const name=options.headers.Authorization?.split(' ')[1];
@@ -27,9 +27,13 @@ function market(){
     requests.push({pathname,name,action,data});
     const ok=val=>Response.json(val);
     if(pathname==='/rest/v1/market_blocks')return ok([]);
-    if(pathname.startsWith('/storage/v1/object/boerse-images'))return ok({});
+    if(pathname.startsWith('/storage/v1/object/boerse-images')){
+      if(action==='POST'&&upload)return upload(options.body);
+      return ok({});
+    }
     if(pathname==='/rest/v1/offers'){
       if(action==='GET')return ok(offers);
+      if(write)return write(data);
       if(action==='POST'){
         const row={...data,owner:name,status:'available',hidden:false};
         offers.unshift(row);
@@ -108,4 +112,68 @@ test('Confirmation required before login and expired sessions cleared',async()=>
   run("setSession({id:'Test',expires_at:1,refresh_token:'test'});messages=[{}]");
   await run('refreshSession()');
   assert.equal(run('uid()'),undefined);assert.equal(run('messages.length'),0);
+});
+
+test('JPEG data is converted locally, with the original bytes preserved',async()=>{
+  let seen;
+  const {member}=market({upload:image=>{seen=image;return Response.json({})}});
+  await member('Alice')(post.replace('AA==','/9j/2Q=='));
+  assert.equal(seen.type,'image/jpeg');
+  assert.deepEqual([...new Uint8Array(await seen.arrayBuffer())],[255,216,255,217]);
+});
+
+for(const [name,upload] of [
+  ['network error',()=>{throw TypeError('Failed to fetch')}],
+  ['service unavailable',()=>new Response(null,{status:503})]
+]){
+  test('Single JPEG remains visible to others after '+name,async()=>{
+    const {member,requests,guest}=market({upload});
+    const alice=member('Alice');
+    await alice(post);
+    await guest('sync()');
+    assert.equal(guest('items[0].photo'),'data:image/jpeg;base64,AA==');
+    const writes=requests.filter(r=>r.pathname==='/rest/v1/offers'&&r.action==='POST');
+    assert.equal(writes.length,1);
+    assert.deepEqual(writes[0].data.photos,[]);
+    assert.equal('street' in writes[0].data,false);
+  });
+}
+
+test('Explicit upload rejection does not trigger database writes',async()=>{
+  for(const status of [401,403,429]){
+    const {member,requests}=market({upload:()=>new Response(null,{status})});
+    await assert.rejects(member('Alice')(post));
+    assert.equal(requests.some(r=>r.pathname==='/rest/v1/offers'),false);
+  }
+});
+
+test('Existing gallery and oversized images never fall back to a lossy write',async()=>{
+  const {member,requests}=market({upload:()=>{throw TypeError('Failed to fetch')}});
+  const a=member('Alice');
+  a("items=[{id:'1',owner:'Alice',photos:['old.jpg','next.jpg'],photo:'old.jpg'}]");
+  await assert.rejects(a("changeItem({...items[0],photo:'data:image/jpeg;base64,AA=='},'PATCH')"),/Galerie/);
+  await assert.rejects(a(post.replace("id:'1'","id:'2'").replace("AA=='","'+'AAAA'.repeat(300000)")),/kleineres Foto/);
+  assert.equal(requests.some(r=>r.pathname==='/rest/v1/offers'||r.action==='DELETE'),false);
+});
+
+test('Offline market never reports a successful publication',async()=>{
+  const offline=()=>{throw TypeError('Failed to fetch')};
+  const {member}=market({upload:offline,write:offline});
+  const a=member('Alice');
+  await assert.rejects(a(post),/Keine Bestätigung vom Markt/);
+  assert.equal(a('items.length'),0);
+});
+
+test('Replacing a stored image removes the old file only after a confirmed save',async()=>{
+  let calls=0;
+  const {member,requests}=market({upload:()=>{
+    if(calls++)throw TypeError('Failed to fetch');
+    return Response.json({});
+  }});
+  const a=member('Alice');
+  await a(post);
+  await a("changeItem({...items[0],photo:'data:image/jpeg;base64,AQ=='},'PATCH')");
+  assert.equal(a('items[0].photo'),'data:image/jpeg;base64,AQ==');
+  assert.equal(requests.at(-2).action,'PATCH');
+  assert.equal(requests.at(-1).action,'DELETE');
 });
