@@ -105,7 +105,23 @@ modal.addEventListener('load',({target:photo})=>{
  frame.prepend(backdrop);
 },true);
 
-function detail(i){
+function sellerOffers(item,origin,restore){
+ const others=items.filter(o=>o.owner===item.owner&&o.id!==item.id&&!o.hidden&&(!o.status||o.status==='available'));
+ const count=others.length;
+ const label=count===1?'1 weiteres Inserat':count+' weitere Inserate';
+ const seller=`<span class="avatar" aria-hidden="true">${esc(item.author?.charAt(0).toUpperCase())}</span>
+   <span><strong>${esc(item.author)}</strong><small>${count?label:'Keine weiteren Inserate'}</small></span>`;
+ if(!count)return `<div class="seller listing-contact">${seller}</div>`;
+ const rows=others.map(o=>btn('related:'+o.id+':'+(origin||item.id),
+   `<img src="${esc(o.photo)}" alt="" loading="lazy">
+    <span><strong>${esc(o.title)}</strong><small>${o.gift?'Gratis':'Tauschen'} · ${esc(o.city)}</small></span>${ic('down')}`,
+   'seller-item')).join('');
+ return `<details class="listing-contact seller-offers" ${restore?'open':''}>
+   <summary class="seller">${seller}${ic('down')}</summary>
+   <div class="seller-items">${rows}</div>
+ </details>`;
+}
+function detail(i,origin='',restore=false){
  if(!i)return toast('Dieses Inserat ist nicht mehr verfügbar.');
  const own=i.owner===uid();
  const saved=likes().includes(i.id);
@@ -116,19 +132,18 @@ function detail(i){
      <button type="button" class="circle detail-like ${saved?'liked':''}" data-action="like:${esc(i.id)}" aria-label="Merken" aria-pressed="${saved}">${ic('heart')}</button>
    </div>
    <div class="listing-info">
+     ${origin?btn('return-offer:'+origin,'‹ Zurück zum Inserat','back listing-back'):''}
      <div class="listing-type">${badge(i)}<span>${esc(i.category)}</span></div>
      <div>
        <h2 id="listing-title">${esc(i.title)}</h2>
        ${meta({...i,city:locationText})}
      </div>
      ${i.description?'<p class="desc">'+esc(i.description)+'</p>':''}
-     <div class="seller listing-contact">
-       <span class="avatar" aria-hidden="true">${esc(i.author?.charAt(0).toUpperCase())}</span>
-       <span><small>Angeboten von</small><strong>${esc(i.author)}</strong></span>
-     </div>
+     ${sellerOffers(i,origin,restore)}
      <div class="listing-actions">${own?btn('edit:'+i.id,'Bearbeiten','secondary')+btn('delete:'+i.id,'Löschen','danger'):btn('talk:'+i.id,ic('chat')+'Nachricht senden','primary')}</div>
    </div>
  </div>`);
+ if(restore)modal.querySelector('.seller-offers summary')?.focus();
 }
 function panel(title,content,back='market',label='Markt'){
  main.innerHTML=`<section class="panel stack">${btn(back,'‹ '+label,'back')}<h1>${esc(title)}</h1>${content}<p class="error" role="alert"></p></section>`
@@ -197,6 +212,12 @@ document.addEventListener('click',async e=>{
  try{switch(k){
  case 'close':modal.close();break;
  case 'show':detail(i);break;
+ case 'related':{
+   const origin=a.split(':')[2];
+   detail(i,id===origin?'':origin);
+   break;
+ }
+ case 'return-offer':detail(i,'',true);break;
  case 'reset':reset();break;
  case 'cat':cat=id;if(cat==='Gratis')filters.type='';$('.scroll .on')?.classList.remove('on');b.classList.add('on');feed();break;
  case 'filters':filterBox();break;

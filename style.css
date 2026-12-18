@@ -284,6 +284,19 @@ dialog:has(.listing){
 .listing .avatar{flex:none}
 .listing .seller small{display:block;font-weight:400;font-size:.83rem;margin-top:2px}
 .listing-contact{border-top:1px solid var(--b);padding-top:16px}
+.listing-back{min-height:36px;max-width:calc(100% - 46px)}
+.seller-offers summary{list-style:none;cursor:pointer;min-height:44px;border-radius:10px}
+.seller-offers summary::-webkit-details-marker{display:none}
+.seller-offers summary:focus-visible{outline:2px solid var(--olive);outline-offset:4px}
+.seller-offers summary:hover small{text-decoration:underline}
+.seller-offers svg{margin-left:auto;color:var(--olive);width:18px}
+.seller-offers[open] summary svg{transform:rotate(180deg)}
+.seller-items{display:grid;gap:8px;margin-top:12px}
+.seller-item{justify-content:flex-start;gap:12px;text-align:left;background:var(--l);padding:9px 12px 9px 9px;border-radius:14px}
+.seller-item:hover{box-shadow:inset 0 0 0 1px var(--sand)}
+.seller-item img{width:58px;height:58px;object-fit:cover;flex:none;border-radius:9px}
+.seller-item small{display:block;font-weight:400;margin-top:4px}
+.seller-item svg{transform:rotate(-90deg)}
 .listing-actions{display:flex;flex-wrap:wrap;gap:10px}
 .listing-actions button{flex:1 1 auto;min-height:48px;height:auto;padding:10px 14px}
 .listing-actions button:disabled{opacity:.65;cursor:wait}
