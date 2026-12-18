@@ -4,8 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { compileFunction } from 'node:vm';
 
 // Dieselben klassischen Browserfunktionen wie in index.html, ohne DOM oder Server.
-const source = await readFile(new URL('../trade.js', import.meta.url), 'utf8');
-const loadTrade = compileFunction(source + '\nreturn { moreOffers, tradeChoices, tradeDraft };');
+const file = new URL('../trade.js', import.meta.url);
+const source = await readFile(file, 'utf8');
+const loadTrade = compileFunction(source + '\nreturn { moreOffers, tradeChoices, tradeDraft };', [], { filename: file.href });
 const { moreOffers, tradeChoices, tradeDraft } = loadTrade();
 
 const bag = { id: '0', owner: 'a', author: 'Elena', title: 'Rucksack', gift: false };
