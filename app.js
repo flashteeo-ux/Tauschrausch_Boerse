@@ -89,6 +89,22 @@ function auth(reg){
  const pass=(key,title)=>`<label class="field">${title}<span><input name="${key}" type="password" required autocomplete="${reg?'new':'current'}-password">${btn('eye',ic('eye'),'','Passwort anzeigen oder verbergen')}</span></label>`;
  popup(`<form class="stack" id="${reg?'signup':'login'}"><h2>${reg?'Konto erstellen':'Anmelden'}</h2><img src="hero.jpg?v=olive1" class="authpic" alt="">${demo?'<p class="note">Lokale Demo auf diesem Gerät. Verwende zum Testen eine erfundene E-Mail und ein eigenes Testpasswort.</p>':''}${field('E-Mail','email','','type="email" autocomplete="email" required')}${reg?'<div class="pair">'+field('Anzeigename','nickname','','required maxlength="25"')+field('Alter','age','','type="number" min="1" max="120" required')+'</div>':''}${pass('password','Passwort')}${reg?'<small>Mindestens 10 Zeichen mit Gross- und Kleinbuchstaben und einer Zahl.</small>'+pass('repeat','Passwort bestätigen'):''}${submit(reg?'Konto erstellen':'Anmelden')}${reg?btn('login','Schon ein Konto? Anmelden','link'):btn('signup','Konto erstellen','link')}${demo?btn('demo','Als Lukas ausprobieren','secondary'):''}</form>`)
 }
+// Keep the original in focus and use its colours only in the unused space.
+modal.addEventListener('load',({target:photo})=>{
+ if(!photo.matches('.listing-media > img.detail'))return;
+ const {naturalWidth:w,naturalHeight:h,parentElement:frame}=photo;
+ if(!w||!h)return;
+ frame.style.setProperty('--photo-ratio',w/h);
+ photo.style.maxWidth=w*1.25+'px';
+ photo.style.maxHeight=h*1.25+'px';
+ const backdrop=photo.cloneNode();
+ backdrop.removeAttribute('style');
+ backdrop.className='photo-backdrop';
+ backdrop.alt='';
+ backdrop.draggable=false;
+ frame.prepend(backdrop);
+},true);
+
 function detail(i){
  if(!i)return toast('Dieses Inserat ist nicht mehr verfügbar.');
  const own=i.owner===uid();
