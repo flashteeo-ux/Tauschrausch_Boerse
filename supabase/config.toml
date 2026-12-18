@@ -1,0 +1,3 @@
+[functions.boerse-signup]
+# Noch keine Nutzersitzung bei der Registrierung. Prüfung des Publishable Key im Handler.
+verify_jwt = false
