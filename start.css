@@ -1,0 +1,139 @@
+* { box-sizing: border-box; }
+:root {
+  --olive: #505529;
+  --ink: #383914;
+  --cream: #f9f2e6;
+  color: var(--ink);
+  background: var(--cream);
+  font-family: Georgia, "Times New Roman", serif;
+}
+body, h1, h2, h3, p { margin: 0; }
+svg { display: block; overflow: hidden; }
+[hidden] { display: none; }
+button, a { color: inherit; font: inherit; cursor: pointer; }
+button { background: none; padding: 0; border: none; }
+a { text-decoration: none; }
+:focus-visible { outline: 3px solid #83520f; outline-offset: 4px; }
+.paper { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.page { width: min(93.3%, 1388px); margin: auto; container-type: inline-size; }
+.brand {
+  display: flex;
+  align-items: center;
+  height: 7.8cqw;
+  padding-left: 1.15cqw;
+  margin-inline: .3cqw;
+  border-bottom: 2px solid var(--olive);
+}
+.brand svg { width: 29.2cqw; margin-top: .3cqw; }
+.intro { padding: 2.85cqw 1.16cqw 3.5cqw; }
+h1 {
+  font-size: 7.1cqw;
+  line-height: .985;
+  letter-spacing: -.035em;
+  transform: scaleX(.95);
+  transform-origin: left;
+}
+.intro p { font-size: 2.45cqw; line-height: 1.25; margin: .51cqw 0 2cqw; }
+.market {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: max(48px, 5.5cqw);
+  padding: .35em 1.25em;
+  border-radius: 1.1cqw;
+  font-size: 2.64cqw;
+  line-height: 1.2;
+  font-weight: bold;
+  letter-spacing: -.02em;
+  background: var(--olive);
+  color: var(--cream);
+}
+.market:hover { background: #3c411c; }
+#materials { font-size: 3.3cqw; line-height: 1.2; margin-bottom: 1.55cqw; letter-spacing: -.03em; }
+.cards {
+  display: grid;
+  grid-template-columns: 1.04fr 1fr 1.04fr;
+  gap: 1.5cqw;
+  padding-bottom: max(1.35cqw, 18px);
+}
+article {
+  border: 1.5px solid var(--olive);
+  border-radius: 1cqw;
+  overflow: hidden;
+  background: rgb(249 242 230 / 60%);
+}
+h3 {
+  display: flex;
+  align-items: center;
+  padding-inline: 1.8cqw;
+  min-height: 4.8cqw;
+  font-size: 2.7cqw;
+  letter-spacing: -.025em;
+}
+.open { display: block; width: 100%; text-align: center; }
+.open svg { width: 100%; }
+.open span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--olive);
+  border-radius: 1cqw;
+  min-height: max(44px, 3.8cqw);
+  margin: 1.35cqw 2.1cqw 1.6cqw;
+  font-size: max(17px, 2cqw);
+  font-weight: bold;
+  letter-spacing: -.02em;
+}
+.open:hover span, .open:focus-visible span, .toolbar button:hover {
+  color: var(--cream);
+  background: var(--olive);
+}
+.open:focus-visible { outline-offset: -4px; }
+
+body:has(dialog[open]) { overflow: hidden; }
+dialog {
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  max-width: 94vw;
+  max-height: 94dvh;
+  color: inherit;
+  background: var(--cream);
+}
+dialog::backdrop { background: rgb(18 19 7 / 78%); }
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 8px 18px;
+  gap: 12px;
+}
+.toolbar h2 { font-size: clamp(18px, 4vw, 24px); }
+.toolbar button { width: 44px; height: 44px; border-radius: 50%; font: 30px/1 system-ui; }
+.preview { width: min(860px, 92vw, 130dvh); }
+video {
+  display: block;
+  width: min(92vw, (92dvh - 60px) * 9 / 16);
+  max-height: calc(92dvh - 60px);
+  margin: auto;
+  aspect-ratio: 9 / 16;
+  background: #111;
+}
+.error { max-width: 340px; padding: 14px; }
+.error a { text-decoration: underline; }
+
+@media (max-width: 780px) {
+  .page { width: min(90%, 560px); }
+  .brand { height: 76px; padding: 0; margin: 0; }
+  .brand svg { width: min(72cqw, 275px); }
+  .intro { padding: 32px 0 38px; }
+  h1 { font-size: 14cqw; line-height: 1.03; }
+  .intro p { font-size: clamp(19px, 5.8cqw, 26px); margin: 14px 0 22px; }
+  .market { width: 100%; font-size: min(6.3cqw, 26px); border-radius: 12px; padding: .65em .2em; }
+  #materials { font-size: min(9cqw, 38px); margin-bottom: 16px; }
+  .cards { grid-template-columns: 1fr; gap: 20px; padding-bottom: 32px; }
+  article { border-radius: 14px; }
+  h3 { padding: 14px 18px; font-size: min(7.4cqw, 32px); }
+  .open span { margin: 14px 18px 18px; font-size: min(6cqw, 24px); border-radius: 11px; }
+}

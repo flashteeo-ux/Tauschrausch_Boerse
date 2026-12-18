@@ -2,7 +2,9 @@
 
 Responsive Tauschbörse zum Tauschen und Verschenken ohne Geld. Zum Ausprobieren das Repository herunterladen, entpacken und die Demo öffnen.
 
-Öffne index.html im Browser. Die Demo startet als Lukas. Unter Konto kannst du dich abmelden und ein lokales Testkonto erstellen. Verwende ausschliesslich Testdaten. Über Konto und „Als Lukas ausprobieren“ kommst du zurück. Lokale Konten und Chats sind für alle mit Zugriff auf diesen Browser einsehbar.
+Öffne `index.html` im Browser. Auf der Startseite führt «Zur Tauschrausch-Website» zum bisherigen Markt unter `markt.html`. «Video abspielen» und das Vorschaubild starten den 24 Sekunden langen Werbespot. Mit dem Kreuz, Escape oder einem Klick neben das Video schliesst du den Player und stoppst die Wiedergabe. Die beiden anderen Karten zeigen vergrösserte Bildvorschauen aus der Gestaltungsvorlage.
+
+Im Markt startet die Demo als Lukas. Unter Konto kannst du dich abmelden und ein lokales Testkonto erstellen. Verwende ausschliesslich Testdaten. Über Konto und „Als Lukas ausprobieren“ kommst du zurück. Lokale Konten und Chats sind für alle mit Zugriff auf diesen Browser einsehbar.
 
 ## Supabase für einen gemeinsamen Test
 
