@@ -109,6 +109,7 @@ textarea{resize:vertical}
 #toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--olive);color:var(--cream);padding:14px 24px;border-radius:17px;z-index:50;max-width:95%;width:max-content}
 #toast:empty,.error:empty{display:none}
 .error{color:#8E3622}
+#storage-note{padding:12px 5%;background:var(--l);text-align:center}
 .authpic{height:132px;object-fit:contain;border-radius:16px;background:#EBD4BA}
 
 @media(max-width:1080px){nav{gap:20px}

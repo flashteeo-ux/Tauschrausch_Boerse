@@ -2,8 +2,42 @@
 const endpoint = 'https://kzucvgjvilehibnybjae.supabase.co';
 const publicKey = 'sb_publishable_wXG6nuf32-peD76m85_tGA_41Egsxt5';
 const demo = location.protocol==='file:' || new URLSearchParams(location.search).get('demo') === '1';
-const read=(key,fallback)=>JSON.parse(localStorage.getItem(key)??'null')??fallback;
-const save=(key,val)=>localStorage.setItem(key,JSON.stringify(val));
+// Ohne Browserspeicher bleibt die Sitzung bis zum Neuladen in diesem Tab nutzbar.
+const temporary = new Map();
+function storageNotice(message) {
+  const note = globalThis.document?.querySelector('#storage-note');
+  if (note) {
+    note.textContent = message;
+    note.hidden = false;
+  }
+}
+function storageUnavailable() {
+  storageNotice('Browserspeicher nicht verfügbar. Lokale Änderungen in diesem Tab können beim Neuladen verloren gehen.');
+}
+function read(key, fallback) {
+  if (temporary.has(key)) return temporary.get(key) ?? fallback;
+  let value;
+  try { value = localStorage.getItem(key); }
+  catch { storageUnavailable(); return fallback; }
+  if (value == null) return fallback;
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(fallback) || Array.isArray(parsed)) return parsed ?? fallback;
+  } catch { /* Nur den betroffenen Eintrag ignorieren. */ }
+  storageNotice('Ein gespeicherter Eintrag ist beschädigt und wurde übersprungen.');
+  return fallback;
+}
+function save(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+    temporary.delete(key);
+  } catch (error) {
+    if (error.name === 'QuotaExceededError' && demo && ['users','offers','messages'].includes(key)) throw error;
+    temporary.set(key, value);
+    storageUnavailable();
+  }
+}
 const examples=[
 ['Campingrucksack','Elena','Luzern','Sport','Sehr gut',false,'Robuster Rucksack mit verstellbaren Trägern. Ich würde ihn gerne gegen ein Brettspiel tauschen.'],
 ['Bluetooth-Kopfhörer','Noah','Zürich','Elektronik','Wie neu',false,'Kabellose Kopfhörer mit weichen Ohrpolstern. Ladekabel ist dabei.'],
@@ -20,7 +54,15 @@ const examples=[
 ].map(([title,author,city,category,quality,gift,description],i)=>({id:String(i),owner:author,author,title,city,category,quality,gift,description,photo:i+'.jpg'}));
 const samples=[['9','Lukas','Danke für den Tausch!'],['8','Lukas','Ist sie noch verfügbar?'],['0','Lukas','Hoi Elena, würdest du den Rucksack gegen ein Brettspiel tauschen?'],['0','Elena','Gerne! Wann passt es dir?']].map(([item,sender,body])=>({item,sender,body,guest:'Lukas',nickname:'Lukas'}));
 const sessionKey = demo ? 'demoUser' : 'boerse-user-' + endpoint;
-let session = read(sessionKey, demo ? {id:'Lukas', name:'Lukas'} : null);
+function readSession() {
+  const stored = read(sessionKey, demo ? {id:'Lukas', name:'Lukas'} : null);
+  if (!stored) return null;
+  if (typeof stored.id==='string' && stored.id && typeof stored.name==='string' &&
+      (demo || (stored.access_token && stored.refresh_token && Number.isFinite(stored.expires_at)))) return stored;
+  storageNotice('Deine gespeicherte Sitzung ist ungültig. Bitte melde dich erneut an.');
+  return null;
+}
+let session = readSession();
 let items = [], messages = [];
 const uid = () => session?.id;
 
@@ -51,11 +93,12 @@ async function request(path, method, body, token, returnRow = false) {
   let response,text;
   try {
     response = await fetch(endpoint + '/' + path, {
-      method, headers, body: JSON.stringify(body), cache: 'no-store'
+      method, headers, body: JSON.stringify(body), cache: 'no-store',
+      signal: globalThis.AbortSignal?.timeout?.(15000)
     });
     text = await response.text();
   } catch {
-    if (path.startsWith('rest/v1/offers') && method!=='GET') {
+    if ((path.startsWith('rest/v1/offers') || path==='rest/v1/rpc/archive_offer') && method!=='GET') {
       throw Error('Keine Bestätigung vom Markt erhalten. Prüfe unter «Konto», ob die Änderung gespeichert wurde.');
     }
     throw Error('Supabase ist gerade nicht erreichbar. Bitte prüfe deine Verbindung.');
@@ -77,6 +120,9 @@ async function request(path, method, body, token, returnRow = false) {
     if (response.status === 401 && !token && method==='GET') message = 'Die Marktverbindung konnte nicht bestätigt werden.';
     if (response.status === 403) message = 'Diese Aktion ist für dein Konto nicht verfügbar.';
     if (response.status === 404) message = 'Der angeforderte Marktdienst ist nicht eingerichtet.';
+    if (response.status === 404 && path==='rest/v1/rpc/archive_offer') {
+      message = 'Das Entfernen ist noch nicht freigeschaltet. Inserat und Chats bleiben erhalten.';
+    }
     const problem = Error(message);
     problem.status = response.status;
     throw problem;
@@ -148,12 +194,23 @@ async function login({email,password,nickname,age},signup){
  }else if(!u||await digest(password,u.id)!==u.hash)throw Error('E-Mail oder Passwort stimmt nicht.');
  setSession({id:u.id,name:u.name})
 }
+let chatRevision = 0;
+function chatItem(id) {
+  const archived = messages.find(m=>m.item===id && m.offers?.status==='removed');
+  return archived ? {...archived.offers, id} : get(id);
+}
 async function syncMessages() {
+  const version = ++chatRevision;
   const user = uid();
   if (!user) { messages = []; return; }
+  if (demo) items = read('offers',examples);
   const next = demo ? read('messages', samples)
-    : await api('rest/v1/offer_messages?order=created.asc,id.asc');
-  if (uid() === user) messages = next.filter(m=>get(m.item)?.owner===user||m.guest===user);
+    : await api('rest/v1/offer_messages?select=*,offers(owner,author,title,status)&order=created.asc,id.asc');
+  if (version !== chatRevision || uid() !== user) return;
+  messages = next.filter(m=>{
+    const item = m.offers?.status==='removed' ? m.offers : get(m.item);
+    return item && (item.owner===user || m.guest===user);
+  });
 }
 
 const available = item => !item.hidden && (!item.status || item.status==='available');
@@ -186,11 +243,6 @@ async function syncOffers() {
   if(version!==revision || user!==uid())return false;
   items=rows.filter(row=>!row.hidden&&!excluded.has(row.owner)).map(marketItem);
   return true;
-}
-
-async function sync() {
-  await syncOffers();
-  await syncMessages();
 }
 
 function jpegBlob(photo){
@@ -230,21 +282,37 @@ async function removePhotos(paths){
 }
 
 async function changeItem(item,action){
-  if(demo){
-    const rest=read('offers',examples).filter(x=>x.id!==item.id);
-    save('offers',action==='DELETE'?rest:[item,...rest]);
-    await sync();
-    return;
-  }
   const user=uid(),old=action==='POST'?null:get(item.id);
   if(!user || (action!=='POST' && (old?.owner!==user || !available(old)))){
     throw Error('Dieses Inserat kannst du nicht mehr ändern.');
+  }
+  if(demo){
+    const rest=read('offers',examples).filter(x=>x.id!==item.id);
+    const next=action==='DELETE'
+      ? {id:old.id, owner:user, author:old.author, title:old.title, status:'removed'}
+      : item;
+    save('offers',[next,...rest]);
+    await syncOffers();
+    return;
+  }
+  if(action==='DELETE'){
+    // Kein Rückfall auf DELETE. Das frühere Schema löscht dabei auch fremde Nachrichten.
+    const archived = await api('rest/v1/rpc/archive_offer','POST',{target:item.id});
+    if (archived!==item.id) throw Error('Das Inserat konnte nicht entfernt werden.');
+    if(user!==uid())return;
+    ++revision;
+    ++chatRevision;
+    items=items.filter(x=>x.id!==item.id);
+    const summary={owner:user,author:old.author,title:old.title,status:'removed'};
+    messages=messages.map(m=>m.item===item.id ? {...m,offers:summary} : m);
+    if(old.photos?.length)await removePhotos(old.photos).catch(()=>toast('Alte Bilder konnten nicht entfernt werden.'));
+    return;
   }
   const {id,title,description,category,quality,city,zip,gift,photo}=item;
   const fields={title,description,category,quality,city,zip,gift};
   if(action==='POST')Object.assign(fields,{id,author:session.name});
   const previous=old?.photos||[];
-  const newPhoto=action!=='DELETE' && photo!==old?.photo;
+  const newPhoto=photo!==old?.photo;
   let upload;
   if(newPhoto){
     upload=await uploadPhoto(photo,user);
@@ -263,7 +331,7 @@ async function changeItem(item,action){
   let rows;
   try{
     if(user!==uid())throw Error('Bitte melde dich erneut an.');
-    rows=await api(path,action,action==='DELETE'?undefined:fields,true);
+    rows=await api(path,action,fields,true);
     if(!rows?.length)throw Error('Das Inserat konnte nicht geändert werden.');
   }catch(e){
     // Only clean up rejected writes. An interrupted response may already have committed.
@@ -272,13 +340,13 @@ async function changeItem(item,action){
   }
   ++revision;
   items=items.filter(x=>x.id!==id);
-  if(action!=='DELETE')items.unshift(marketItem(rows[0]));
-  else messages=messages.filter(m=>m.item!==id);
-  const removed=action==='DELETE'?previous:newPhoto?previous.slice(0,1):[];
+  items.unshift(marketItem(rows[0]));
+  const removed=newPhoto?previous.slice(0,1):[];
   if(removed.length && user===uid())await removePhotos(removed).catch(()=>toast('Alte Bilder konnten nicht entfernt werden.'));
 }
 
 async function send(message) {
+  if (chatItem(message.item)?.status==='removed') throw Error('Dieses Inserat wurde entfernt.');
   if (demo) {
     const log=read('messages', samples);
     if (log.some(m=>m.item===message.item&&m.guest===message.guest&&m.sender===uid()&&m.body===message.body&&Date.now()-Date.parse(m.created)<10000)) throw Error('Nachricht bereits gesendet.');
@@ -288,5 +356,8 @@ async function send(message) {
   }
   const { item, guest, nickname, body } = message;
   const rows = await api('rest/v1/offer_messages', 'POST', { item, guest, nickname, body }, true);
-  if (uid() === message.sender && !messages.some(entry => entry.id === rows[0].id)) messages.push(rows[0]);
+  if (uid() === message.sender && !messages.some(entry => entry.id === rows[0].id)) {
+    ++chatRevision;
+    messages.push(rows[0]);
+  }
 }
