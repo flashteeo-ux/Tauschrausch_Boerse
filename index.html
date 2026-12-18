@@ -5,8 +5,8 @@
 <meta name="theme-color" content="#f9f2e6">
 <title>Tauschrausch – Gute Dinge? Zweite Runde.</title>
 <meta name="description" content="Entdecke, tausche und verschenke Dinge in deiner Nähe. Schau dir den Tauschrausch-Spot an oder öffne direkt den Markt.">
-<link rel="stylesheet" href="start.css">
-<script src="start.js" defer></script>
+<link rel="stylesheet" href="start.css?v=bilder1">
+<script src="start.js?v=bilder1" defer></script>
 </head>
 <body>
 <!-- Papier, Wortmarke und Fotos sind Ausschnitte derselben gelieferten Vorlage. -->
@@ -35,24 +35,26 @@
       <div class="cards">
         <article>
           <h3>Flyer</h3>
-          <button class="open" type="button" aria-haspopup="dialog">
+          <a class="open" href="poster.png" type="image/png" aria-haspopup="dialog"
+             data-alt="Tauschrausch-Poster mit Campingrucksack auf einem Smartphone. Gute Dinge? Zweite Runde. Tausche und verschenke Dinge in deiner Nähe. Ganz ohne Geld. Website entdecken.">
             <svg viewBox="52 689 450 256" aria-hidden="true"><use href="#design"/></svg>
             <span>Flyer ansehen</span>
-          </button>
+          </a>
         </article>
         <article>
           <h3>Werbevideo</h3>
-          <a class="open" href="Tauschrausch-Spot.mp4" aria-haspopup="dialog">
+          <a class="open" href="Tauschrausch-Spot.mp4" type="video/mp4" aria-haspopup="dialog">
             <svg viewBox="526 689 434 256" aria-hidden="true"><use href="#design"/></svg>
             <span>Video abspielen</span>
           </a>
         </article>
         <article>
           <h3>Instagram-Posts</h3>
-          <button class="open" type="button" aria-haspopup="dialog">
+          <a class="open" href="instagram-post.png" type="image/png" aria-haspopup="dialog"
+             data-alt="Tauschrausch-Post mit blauem Campingrucksack auf einem Smartphone. Dein nächster Fund wartet. Entdecken. Tauschen. Weitergeben. Jetzt ausprobieren.">
             <svg viewBox="984 689 452 256" aria-hidden="true"><use href="#design"/></svg>
             <span>Posts ansehen</span>
-          </button>
+          </a>
         </article>
       </div>
     </section>
@@ -67,7 +69,8 @@
     </div>
     <video controls playsinline preload="none" src="Tauschrausch-Spot.mp4" aria-label="Tauschrausch-Werbespot" hidden></video>
     <p class="error" hidden>Das Video konnte nicht abgespielt werden. <a href="Tauschrausch-Spot.mp4">Spot direkt öffnen</a></p>
-    <svg class="preview" role="img" aria-labelledby="viewer-title" hidden><use href="#design"/></svg>
+    <p class="image-status" role="status" hidden>Bild wird geladen …</p>
+    <img class="preview" alt="" hidden>
   </div>
 </dialog>
 </body></html>
