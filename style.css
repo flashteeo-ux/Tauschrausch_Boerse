@@ -239,15 +239,29 @@ dialog:has(.listing){
  align-items:center;
  overflow-wrap:anywhere;
 }
-.listing-media{position:relative;min-width:0}
-.listing .detail{
- display:block;
+.listing-media{
+ position:relative;
+ overflow:hidden;
  width:100%;
- aspect-ratio:378/334;
- max-height:72dvh;
- object-fit:contain;
+ aspect-ratio:clamp(.82,var(--photo-ratio,1.13),1.55);
+ max-height:68dvh;
  background:var(--l);
  border-radius:17px;
+}
+.listing-media img{
+ position:absolute;
+ inset:0;
+ width:100%;
+ height:100%;
+ margin:auto;
+ object-fit:contain;
+}
+.listing-media .photo-backdrop{
+ object-fit:cover;
+ transform:scale(1.2);
+ filter:blur(24px) saturate(.72);
+ opacity:.56;
+ pointer-events:none;
 }
 .listing .detail-like,dialog:has(.listing) .close{
  width:42px;
@@ -280,7 +294,7 @@ dialog:has(.listing){
  dialog:has(.listing){width:min(92%,510px);padding:14px;border-radius:22px}
  dialog:has(.listing) .close{right:24px;top:24px;box-shadow:0 2px 9px #20251418}
  .listing{grid-template-columns:minmax(0,1fr);gap:15px}
- .listing .detail{max-height:clamp(170px,34dvh,360px);border-radius:14px}
+ .listing-media{max-height:clamp(170px,42dvh,410px);border-radius:14px}
  .listing .detail-like{top:10px;left:10px}
  .listing-info{gap:14px;padding:0 5px 5px}
  .listing-type{padding:0;min-height:0}
