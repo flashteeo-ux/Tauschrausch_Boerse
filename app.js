@@ -63,10 +63,31 @@ function auth(reg){
  const pass=(key,title)=>`<label class="field">${title}<span><input name="${key}" type="password" required autocomplete="${reg?'new':'current'}-password">${btn('eye',ic('eye'),'','Passwort anzeigen oder verbergen')}</span></label>`;
  popup(`<form class="stack" id="${reg?'signup':'login'}"><h2>${reg?'Konto erstellen':'Anmelden'}</h2><img src="hero.jpg?v=olive1" class="authpic" alt="">${demo?'<p class="note">Lokale Demo auf diesem Gerät. Verwende zum Testen eine erfundene E-Mail und ein eigenes Testpasswort.</p>':''}${field('E-Mail','email','','type="email" autocomplete="email" required')}${reg?'<div class="pair">'+field('Anzeigename','nickname','','required maxlength="25"')+field('Alter','age','','type="number" min="1" max="120" required')+'</div>':''}${pass('password','Passwort')}${reg?'<small>Mindestens 10 Zeichen mit Gross- und Kleinbuchstaben und einer Zahl.</small>'+pass('repeat','Passwort bestätigen'):''}${submit(reg?'Konto erstellen':'Anmelden')}${reg?btn('login','Schon ein Konto? Anmelden','link'):btn('signup','Konto erstellen','link')}${demo?btn('demo','Als Lukas ausprobieren','secondary'):''}</form>`)
 }
-function detail(i){
+function offerRows(offers, action, icon) {
+  return offers.map(offer => btn(action + ':' + offer.id,
+    `<img src="${esc(offer.photo)}" alt=""><span><strong>${esc(offer.title)}</strong>
+     <small>${offer.gift ? 'Gratis' : 'Tauschen'} · ${esc(offer.city)} · ${esc(offer.quality)}</small></span>${ic(icon)}`,
+    'offer-row'
+  )).join('');
+}
+
+function detail(i, origin){
  if(!i)return toast('Dieses Inserat ist nicht mehr verfügbar.');
  const own=i.owner===uid();
- popup(`<div class="stack"><img src="${esc(i.photo)}" class="detail" alt="${esc(i.title)}"><div class="spread"><h2>${esc(i.title)}</h2>${badge(i)}</div>${meta({...i,city:[i.zip,i.city].filter(Boolean).join(' ')})}<p class="desc">${esc(i.description)}</p><div class="spread"><strong>Von ${esc(i.author)}</strong>${btn('like:'+i.id,ic('heart'),'circle '+(likes().includes(i.id)?'liked':''),'Merken')}</div>${own?'<div class="pair">'+btn('edit:'+i.id,'Bearbeiten','secondary')+btn('delete:'+i.id,'Löschen','danger')+'</div>':btn('talk:'+i.id,ic('chat')+'Nachricht senden','primary')}</div>`)
+ const others = moreOffers(items, i);
+ const back = origin ? btn('show:' + origin, '‹ Zurück zum Inserat', 'back') : '';
+ const related = others.length ? `
+   <details class="related">
+     <summary>Weitere Inserate von ${esc(i.author)} (${others.length}) ${ic('down')}</summary>
+     ${offerRows(others, 'related:' + (origin || i.id), 'down')}
+   </details>` : '';
+ popup(`<div class="stack">${back}<img src="${esc(i.photo)}" class="detail" alt="${esc(i.title)}">
+   <div class="spread detail-title"><h2>${esc(i.title)}</h2>${badge(i)}</div>
+   ${meta({...i,city:[i.zip,i.city].filter(Boolean).join(' ')})}
+   <p class="desc">${esc(i.description)}</p>
+   <div class="spread"><strong>Von ${esc(i.author)}</strong>${btn('like:'+i.id,ic('heart'),'circle '+(likes().includes(i.id)?'liked':''),'Merken')}</div>
+   ${own?'<div class="pair">'+btn('edit:'+i.id,'Bearbeiten','secondary')+btn('delete:'+i.id,'Löschen','danger')+'</div>':btn('talk:'+i.id,ic('chat')+'Nachricht senden','primary')}
+   ${related}</div>`)
 }
 function panel(title,content,back='market',label='Markt'){
  main.innerHTML=`<section class="panel stack">${btn(back,'‹ '+label,'back')}<h1>${esc(title)}</h1>${content}<p class="error" role="alert"></p></section>`
@@ -102,13 +123,62 @@ function chats(){
  }
  panel('Chats','<div class="stack threads">'+([...rows.values()].reverse().join('')||'<p>Öffne ein Inserat und wähle „Nachricht senden“, um einen Chat zu starten.</p>')+'</div>')
 }
+function proposeTrade() {
+  const [, itemId, guest] = active.split(':');
+  const subject = get(itemId);
+  if (!subject || subject.gift) return toast('Dieses Angebot steht nicht mehr zum Tausch.');
+  const choices = tradeChoices(items, subject, guest, uid());
+  const owner = subject.owner === uid();
+  const title = owner ? 'Was möchtest du dafür?' : 'Was möchtest du anbieten?';
+  const empty = owner ? 'Diese Person hat gerade keine Tauschangebote.' :
+    'Du hast noch keine Tauschangebote. Erstelle zuerst ein Inserat oder schreibe direkt im Chat.';
+  popup(`<div class="stack"><h2>${title}</h2>
+    ${choices.length ? `<p>Wähle ein Inserat für deinen Nachrichtenentwurf. Du kannst ihn vor dem Senden bearbeiten.</p>
+      <div class="trade-choices">${offerRows(choices, 'draft', 'plus')}</div>` :
+      `<p>${empty}</p>${btn('close','Zurück zum Chat','secondary')}`}
+    </div>`);
+}
+
+function addToDraft(choiceId) {
+  const [, itemId, guest] = active.split(':');
+  const subject = get(itemId);
+  const choice = tradeChoices(items, subject, guest, uid()).find(offer => offer.id === choiceId);
+  if (!choice) throw Error('Dieses Angebot ist nicht mehr verfügbar.');
+  const input = $('#message textarea');
+  input.value = tradeDraft(input.value, subject, choice, uid(), input.maxLength);
+  modal.close();
+  resizeDraft(input);
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  input.scrollIntoView({block:'nearest'});
+}
+
+function resizeDraft(input) {
+  input.style.height = 'auto';
+  input.style.height = (input.scrollHeight + 2) + 'px';
+}
+
 function talk(id,guest=uid()){
  const i=get(id);if(!i)return go('chats');
  const log=messages.filter(m=>m.item===id&&m.guest===guest);
  const name=i.owner===uid()?log[0]?.nickname:i.author;
  if(id==='0'&&uid()==='Lukas'){save('seen',true);nav()}
  active='talk:'+id+':'+guest;
- panel(name,threadRow(i,'show:'+id,i.author,i.city)+`<div class="messages" aria-live="polite">${log.map(m=>`<div class="bubble desc ${m.sender===uid()?'mine':''}">${esc(m.body)}</div>`).join('')||'<p class="note">'+(i.gift?'Frag nach einem Abholtermin.':'Frag nach einem Tausch oder schlage einen Gegenstand vor.')+'</p>'}</div><form id="message" class="row"><input name="body" required maxlength="1500" aria-label="Nachricht" placeholder="Nachricht schreiben"><button class="primary" aria-label="Senden">${ic('send')}</button></form>${demo?'<small class="note">Demo-Chat · Nachrichten bleiben auf diesem Gerät.</small>':''}`,'chats','Chats');
+ panel(name,threadRow(i,'show:'+id,i.author,i.city)+`<div class="messages" aria-live="polite">${log.map(m=>`<div class="bubble desc ${m.sender===uid()?'mine':''}">${esc(m.body)}</div>`).join('')||'<p class="note">'+(i.gift?'Frag nach einem Abholtermin.':'Frag nach einem Tausch oder schlage einen Gegenstand vor.')+'</p>'}</div>
+   <form id="message" class="row">
+     <textarea name="body" rows="1" required maxlength="1500" aria-label="Nachricht" placeholder="Nachricht schreiben"></textarea>
+     <button class="primary" aria-label="Senden">${ic('send')}</button>
+   </form>${demo?'<small class="note">Demo-Chat · Nachrichten bleiben auf diesem Gerät.</small>':''}`,'chats','Chats');
+ const input = $('#message textarea');
+ input.oninput = () => resizeDraft(input);
+ input.onkeydown = event => {
+   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+   event.preventDefault();
+   if (!event.repeat) $('#message button').click();
+ };
+ if (!i.gift) {
+   $('#message').insertAdjacentHTML('beforebegin', btn('propose', ic('swap') + 'Tausch vorschlagen', 'secondary propose'));
+ }
  $('.messages').scrollTop=$('.messages').scrollHeight
 }
 
@@ -135,6 +205,9 @@ document.addEventListener('click',async e=>{
  try{switch(k){
  case 'close':modal.close();break;
  case 'show':detail(i);break;
+ case 'related':detail(get(a.split(':')[2]),id);break;
+ case 'propose':proposeTrade();break;
+ case 'draft':addToDraft(id);break;
  case 'reset':reset();break;
  case 'cat':cat=id;if(cat==='Gratis')filters.type='';$('.scroll .on')?.classList.remove('on');b.classList.add('on');feed();break;
  case 'filters':filterBox();break;
@@ -165,7 +238,7 @@ document.addEventListener('submit',async e=>{
  save('address-'+uid()+'-'+id,street);reset();toast(f.dataset.id?'Änderungen gespeichert':'Inserat veröffentlicht');break}
  case 'message':{
  if(!d.body.trim())return;const [,item,guest]=active.split(':'),nickname=guest===uid()?session.name:messages.find(m=>m.item===item&&m.guest===guest).nickname;
- await send({item,guest,nickname,sender:uid(),body:d.body.trim()});if(active==='talk:'+item+':'+guest){talk(item,guest);$('#message input').focus()}break}
+ await send({item,guest,nickname,sender:uid(),body:d.body.trim()});if(active==='talk:'+item+':'+guest){talk(item,guest);$('#message textarea').focus()}break}
  }}catch(err){error(err)}finally{if(submitter)submitter.disabled=false}
 });
 async function refreshChat(){
@@ -173,7 +246,7 @@ async function refreshChat(){
  const old=messages.length;await sync();
  if(page!=='chats'||messages.length===old)return;
  if(!active)return chats();
- const draft=$('#message input').value;if(!draft)talk(...active.split(':').slice(1))
+ const draft=$('#message textarea').value;if(!draft)talk(...active.split(':').slice(1))
 }
 sync().then(()=>go('market')).catch(error);
 setInterval(()=>refreshChat().catch(error),8000);

@@ -4,6 +4,14 @@ Responsive Tauschbörse zum Tauschen und Verschenken ohne Geld. Zum Ausprobieren
 
 Öffne index.html im Browser. Die Demo startet als Lukas. Unter Konto kannst du dich abmelden und ein lokales Testkonto erstellen. Verwende ausschliesslich Testdaten. Über Konto und „Als Lukas ausprobieren“ kommst du zurück. Lokale Konten und Chats sind für alle mit Zugriff auf diesen Browser einsehbar.
 
+## Weitere Inserate und Tauschvorschläge
+
+Öffne den Campingrucksack und klappe «Weitere Inserate von Elena» auf. Du kannst ihr Skateboard ansehen und zum Rucksack zurückkehren. Die Liste verwendet die Konto-ID, damit gleichnamige Personen getrennt bleiben.
+
+Öffne «Nachricht senden» und wähle «Tausch vorschlagen». Als Lukas kannst du zum Beispiel das Brettspiel auswählen. Als Anbieter kannst du in einem bestehenden Chat ebenfalls aus den Tauschangeboten der anfragenden Person wählen. Gratisartikel sind ausgeschlossen. Die Auswahl ergänzt den vorhandenen Nachrichtenentwurf. Erst «Senden» übermittelt den Text. Beide Seiten vereinbaren den Tausch weiterhin im Chat.
+
+Mit `node --test test/trade.test.mjs` prüfst du die Auswahl und die Entwürfe lokal. Die Web-App lässt sich weiterhin direkt über `index.html` starten.
+
 ## Supabase für einen gemeinsamen Test
 
 1. Ein leeres Supabase-Projekt in Zürich einrichten. supabase.sql einmal im SQL-Editor ausführen.
