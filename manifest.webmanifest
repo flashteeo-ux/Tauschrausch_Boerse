@@ -1,0 +1,13 @@
+{
+  "name":"Tauschrausch",
+  "short_name":"Tauschrausch",
+  "lang":"de-CH",
+  "start_url":"./",
+  "display":"standalone",
+  "theme_color":"#FAF6EC",
+  "background_color":"#FAF6EC",
+  "icons":[
+    {"src":"icon192.png","sizes":"192x192","type":"image/png"},
+    {"src":"icon512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
