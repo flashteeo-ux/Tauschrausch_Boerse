@@ -1,16 +1,26 @@
 # Tauschrausch
 
-Responsive Tauschbörse zum Tauschen und Verschenken ohne Geld. Zum Ausprobieren das Repository herunterladen, entpacken und die Demo öffnen.
+Responsive Tauschbörse zum Tauschen und Verschenken ohne Geld. Die Website benötigt keinen Build.
 
-Öffne `index.html` im Browser. Auf der Startseite führt «Zur Tauschrausch-Website» zum bisherigen Markt unter `markt.html`. «Flyer ansehen» öffnet das Poster im Querformat, «Posts ansehen» den Instagram-Beitrag im Hochformat. «Video abspielen» und das Vorschaubild starten den 24 Sekunden langen Werbespot. Mit dem Kreuz, Escape oder einem Klick neben das Bild oder Video schliesst du die Ansicht und stoppst die Wiedergabe.
+Öffne `index.html` im Browser. Auf der Startseite führt «Zur Tauschrausch-Website» zum Markt unter `markt.html`. «Flyer ansehen» öffnet das Poster im Querformat, «Posts ansehen» den Instagram-Beitrag im Hochformat. «Video abspielen» und das Vorschaubild starten den 24 Sekunden langen Werbespot. Mit dem Kreuz, Escape oder einem Klick neben das Bild oder Video schliesst du die Ansicht und stoppst die Wiedergabe.
 
-Im Markt startet die Demo als Lukas. Unter Konto kannst du dich abmelden und ein lokales Testkonto erstellen. Verwende ausschliesslich Testdaten. Über Konto und „Als Lukas ausprobieren“ kommst du zurück. Lokale Konten und Chats sind für alle mit Zugriff auf diesen Browser einsehbar.
+## Gemeinsamer Markt
 
-## Supabase für einen gemeinsamen Test
+Über HTTP oder HTTPS zeigt [markt.html](markt.html) öffentliche Inserate aus dem konfigurierten Supabase-Projekt. Zum Einstellen und für Direktnachrichten ist ein eigenes Konto nötig. Wenn die E-Mail-Bestätigung aktiv ist, den Link im Postfach öffnen und danach anmelden. Anzeigename, Foto, Beschreibung, PLZ und Ort sind öffentlich. Die optionale Strasse und die Merkliste bleiben auf diesem Gerät.
 
-1. Ein leeres Supabase-Projekt in Zürich einrichten. supabase.sql einmal im SQL-Editor ausführen.
-2. Bei Supabase Auth E-Mail und Passwort aktivieren. Serverseitig mindestens 10 Zeichen, Gross- und Kleinbuchstaben und Ziffern verlangen. Die Site-URL für Bestätigungsmails eintragen.
-3. In data.js oben endpoint mit der Projekt-URL ohne abschliessenden Schrägstrich und publicKey mit dem Publishable Key befüllen. Keine geheimen Schlüssel einsetzen.
-4. Die Website auf einem HTTPS-Host bereitstellen. Der Markt ist dann leer. Mit zwei Testkonten Inserate erstellen, gegenseitig schreiben und die Zugriffsrechte testen. Ein neuer Chat entsteht mit der ersten Nachricht. Der Chat aktualisiert sich alle acht Sekunden, wenn kein Entwurf offen ist.
+Der sichtbare Markt aktualisiert sich alle 30 Sekunden und bei der Rückkehr zum Tab. Im Chat werden die Nachrichten alle acht Sekunden geprüft. Der Klick auf einen Namen im Produktfenster zeigt weitere verfügbare Inserate desselben Kontos.
 
-Die Merkliste und die private Strasse verbleiben im Browser. Fotos liegen für den Prototyp verkleinert beim Inserat. Vor grösserem Einsatz sind Speicher für Bilder, Seitennavigation, Moderation und eine Prüfung von Datenschutz und Nutzungsbedingungen nötig. Getauscht wird per Absprache im Chat.
+[Lokale Demo](markt.html?demo=1) startet als Lukas. Sie verwendet nur den Browserspeicher. Bestehende Demo-Inserate, Nachrichten und Konten werden nicht hochgeladen. Verwende in der Demo ausschliesslich Testdaten. Auch beim direkten Öffnen per Datei startet die Demo.
+
+## Entwicklung und Tests
+
+Mit `python -m http.server 3000` im Projektordner läuft die Seite lokal. Auch der lokale Server nutzt ohne `?demo=1` die konfigurierte Datenbank. Für isolierte Tests mit simulierten Antworten `node --test test/market.test.mjs` ausführen. Sie prüfen zwei getrennte Browserzustände, die übermittelten Felder und die Trennung der Demo vom gemeinsamen Markt.
+
+## Supabase für eine neue Installation
+
+Der vorhandene Markt nutzt die Projekt-URL und den öffentlichen Publishable Key in `data.js`. Keine privaten Schlüssel im Frontend hinterlegen. Die SQL-Dateien beschreiben die Einrichtung eines leeren Projekts. Sie sind kein Update für bereits eingerichtete Tabellen.
+
+1. In einem neuen Projekt `supabase.sql` einmal und danach die Dateien unter `supabase/migrations/` in zeitlicher Reihenfolge ausführen. Die Zugriffsregeln liegen in der Datenbank. Die App nutzt `offers`, `offer_messages`, `market_blocks` und den Bildspeicher `boerse-images`.
+2. E-Mail und Passwort aktivieren. In Supabase Auth die Site-URL, erlaubte Weiterleitungen und die Passwortanforderungen einrichten. Die Registrierung erwartet mindestens zehn Zeichen, Gross- und Kleinbuchstaben sowie eine Ziffer.
+3. Die Zieladresse in `supabase/functions/boerse-signup/index.ts` auf die eigene Startseite setzen und die Funktion mit der Konfiguration aus `supabase/config.toml` veröffentlichen.
+4. Die neue Projekt-URL und den Publishable Key in `data.js` eintragen. Ein Git-Push der Website führt keine SQL-Skripte aus und veröffentlicht keine Edge Functions.

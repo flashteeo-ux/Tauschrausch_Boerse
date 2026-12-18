@@ -1,5 +1,7 @@
-// Supabase project settings. Leave blank for the self-contained demo.
-const endpoint='', publicKey='', demo=!endpoint;
+// Der Publishable Key ist für den Browser bestimmt. Schreibrechte prüft Supabase mit RLS.
+const endpoint = 'https://kzucvgjvilehibnybjae.supabase.co';
+const publicKey = 'sb_publishable_wXG6nuf32-peD76m85_tGA_41Egsxt5';
+const demo = location.protocol==='file:' || new URLSearchParams(location.search).get('demo') === '1';
 const read=(key,fallback)=>JSON.parse(localStorage.getItem(key)??'null')??fallback;
 const save=(key,val)=>localStorage.setItem(key,JSON.stringify(val));
 const examples=[
@@ -17,19 +19,107 @@ const examples=[
 ['Laufrad','Lukas','Luzern','Sport','Sehr gut',false,'Blaues Laufrad mit höhenverstellbarem Sattel.']
 ].map(([title,author,city,category,quality,gift,description],i)=>({id:String(i),owner:author,author,title,city,category,quality,gift,description,photo:i+'.jpg'}));
 const samples=[['9','Lukas','Danke für den Tausch!'],['8','Lukas','Ist sie noch verfügbar?'],['0','Lukas','Hoi Elena, würdest du den Rucksack gegen ein Brettspiel tauschen?'],['0','Elena','Gerne! Wann passt es dir?']].map(([item,sender,body])=>({item,sender,body,guest:'Lukas',nickname:'Lukas'}));
-let session=read(demo?'demoUser':'session',demo?{id:'Lukas',name:'Lukas'}:null), items=[],messages=[];
-const uid=()=>session?.id;
-function setSession(s){session=s;save(demo?'demoUser':'session',s||false)}
-async function api(path,method='GET',body){
- if(session?.expires_at<Date.now()/1000+45&&!path.startsWith('auth/')){
-  const s=await api('auth/v1/token?grant_type=refresh_token','POST',{refresh_token:session.refresh_token});
-  useSession(s)
- }
- const r=await fetch(endpoint+'/'+path,{method,headers:{apikey:publicKey,...(session?.access_token?{Authorization:'Bearer '+session.access_token}:{}),'Content-Type':'application/json'},body:JSON.stringify(body)});
- const result=await r.text();if(!r.ok)throw Error('Aktion fehlgeschlagen. Prüfe deine Eingaben und die Verbindung.');
- return result?JSON.parse(result):null
+const sessionKey = demo ? 'demoUser' : 'boerse-user-' + endpoint;
+let session = read(sessionKey, demo ? {id:'Lukas', name:'Lukas'} : null);
+let items = [], messages = [];
+const uid = () => session?.id;
+
+function setSession(next) {
+  session = next;
+  save(sessionKey, next || false);
+  if(!next)messages=[];
 }
-function useSession(s){setSession({...s,id:s.user.id,name:s.user.user_metadata.nickname||'Mitglied'})}
+
+function useSession(result) {
+  const user = result.user;
+  const metadata = user.user_metadata || {};
+  const name = String(metadata.nickname || metadata.display_name || 'Mitglied').trim().slice(0, 25);
+  setSession({
+    name: name || 'Mitglied',
+    id: user.id,
+    access_token: result.access_token,
+    refresh_token: result.refresh_token,
+    expires_at: result.expires_at || Math.floor(Date.now() / 1000) + result.expires_in
+  });
+}
+
+async function request(path, method, body, token, returnRow = false) {
+  const headers = { apikey: publicKey };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (returnRow) headers.Prefer = 'return=representation';
+  let response;
+  try {
+    response = await fetch(endpoint + '/' + path, {
+      method, headers, body: JSON.stringify(body), cache: 'no-store'
+    });
+  } catch {
+    throw Error('Supabase ist gerade nicht erreichbar. Bitte prüfe deine Verbindung.');
+  }
+  const text = await response.text();
+  let data = null;
+  if (text) {
+    try { data = JSON.parse(text); }
+    catch { throw Error('Der Server antwortet gerade nicht wie erwartet. Versuche es erneut.'); }
+  }
+  if (!response.ok) {
+    let message = 'Aktion fehlgeschlagen. Prüfe deine Eingaben und die Verbindung.';
+    if (path === 'functions/v1/boerse-signup' && response.status === 400 && data?.message) message = data.message;
+    if (data?.error_code === 'invalid_credentials') message = 'E-Mail oder Passwort stimmt nicht.';
+    if (data?.error_code === 'email_not_confirmed') message = 'Bestätige zuerst deine E-Mail-Adresse.';
+    if (response.status === 429) message = 'Zu viele Versuche. Bitte warte kurz.';
+    if (data?.message==='market_rate_limit') message='Zu viele Aktionen. Warte eine Minute.';
+    if (data?.message==='market_duplicate') message='Diese Nachricht hast du gerade erst gesendet.';
+    if (response.status === 401 && token) message = 'Bitte melde dich erneut an.';
+    if (response.status === 401 && !token && method==='GET') message = 'Die Marktverbindung konnte nicht bestätigt werden.';
+    if (response.status === 403) message = 'Diese Aktion ist für dein Konto nicht verfügbar.';
+    if (response.status === 404) message = 'Der angeforderte Marktdienst ist nicht eingerichtet.';
+    const problem = Error(message);
+    problem.status = response.status;
+    throw problem;
+  }
+  return data;
+}
+
+let refreshing;
+async function refreshSession() {
+  if(demo)return;
+  if (!session || session.expires_at > Date.now() / 1000 + 45) return;
+  if (refreshing) return refreshing;
+  const previous = session.refresh_token;
+  refreshing = request('auth/v1/token?grant_type=refresh_token', 'POST', {refresh_token: previous})
+    .then(next => {
+      if (session?.refresh_token === previous) useSession(next);
+    })
+    .catch(error => {
+      if ([400, 401, 403].includes(error.status)) {
+        if (session?.refresh_token === previous) setSession(null);
+        return;
+      }
+      throw error;
+    })
+    .finally(() => { refreshing = undefined; });
+  return refreshing;
+}
+
+async function api(path, method = 'GET', body, returnRow = false) {
+  await refreshSession();
+  if (!uid() && method !== 'GET') throw Error('Bitte melde dich erneut an.');
+  return request(path, method, body, session?.access_token, returnRow);
+}
+
+async function logout() {
+  const token = session?.access_token;
+  setSession(null);
+  messages = [];
+  if (!demo && token) {
+    try { await request('auth/v1/logout?scope=local', 'POST', undefined, token); }
+    catch (error) {
+      if (error.status !== 401) throw Error('Lokal abgemeldet. Die Abmeldung beim Server ist fehlgeschlagen.');
+    }
+  }
+}
+
 async function digest(pass,salt){
  const e=new TextEncoder(),key=await crypto.subtle.importKey('raw',e.encode(pass),'PBKDF2',false,['deriveBits']);
  return Array.from(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:e.encode(salt),iterations:600000,hash:'SHA-256'},key,256))).join('-')
@@ -37,10 +127,16 @@ async function digest(pass,salt){
 async function login({email,password,nickname,age},signup){
  email=email.trim().toLowerCase();
  if(signup&&(!nickname.trim()||!/[A-Z]/.test(password)||!/[a-z]/.test(password)||!/[0-9]/.test(password)||password.length<10))throw Error('Prüfe deinen Namen und die Passwortregeln.');
- if(!demo){
- const s=await api('auth/v1/'+(signup?'signup':'token?grant_type=password'),'POST',{email,password,...(signup?{data:{nickname,age}}:{})});
- if(!s.access_token)throw Error('Bestätige deine E-Mail und melde dich danach an.');
- useSession(s);return
+ if (!demo) {
+   if (signup) {
+     const result = await request('functions/v1/boerse-signup', 'POST', {
+       email, password, nickname: nickname.trim(), age: Number(age)
+     });
+     if (!result.signedIn) return false;
+   }
+   const result = await request('auth/v1/token?grant_type=password', 'POST', {email, password});
+   useSession(result);
+   return true;
  }
  const users=read('users',[]);let u=users.find(x=>x.email===email);
  if(signup){
@@ -49,19 +145,116 @@ async function login({email,password,nickname,age},signup){
  }else if(!u||await digest(password,u.id)!==u.hash)throw Error('E-Mail oder Passwort stimmt nicht.');
  setSession({id:u.id,name:u.name})
 }
-async function sync(){
- items=demo?read('offers',examples):await api('rest/v1/offers?order=created.desc');
- messages=demo?read('messages',samples):uid()?await api('rest/v1/messages?order=created.asc'):[]
+async function syncMessages() {
+  const user = uid();
+  if (!user) { messages = []; return; }
+  const next = demo ? read('messages', samples)
+    : await api('rest/v1/offer_messages?order=created.asc,id.asc');
+  if (uid() === user) messages = next.filter(m=>get(m.item)?.owner===user||m.guest===user);
 }
+
+const available = item => !item.hidden && (!item.status || item.status==='available');
+const storagePath='storage/v1/object/boerse-images/';
+
+function marketItem(row) {
+  // Older listings contain a JPEG data URL. Newer listings store file paths.
+  const first=row.photos?.[0];
+  return first ? {...row,photo:endpoint+'/storage/v1/object/public/boerse-images/'+first} : row;
+}
+
+let revision=0;
+async function syncOffers() {
+  const version=++revision;
+  if(demo){
+    items=read('offers',examples);
+    return true;
+  }
+  await refreshSession();
+  const user=uid();
+  const blocked=user ? await api('rest/v1/market_blocks?select=blocked') : [];
+  const excluded=new Set(blocked.map(b=>b.blocked));
+  const rows=[];
+  const limit=200;
+  let batch;
+  do {
+    batch=await api('rest/v1/offers?hidden=eq.false&order=created.desc,id.asc&limit='+limit+'&offset='+rows.length);
+    rows.push(...batch);
+  } while(batch.length===limit && version===revision);
+  if(version!==revision || user!==uid())return false;
+  items=rows.filter(row=>!row.hidden&&!excluded.has(row.owner)).map(marketItem);
+  return true;
+}
+
+async function sync() {
+  await syncOffers();
+  await syncMessages();
+}
+
+async function uploadPhoto(photo,user){
+  const key=user+'/'+crypto.randomUUID()+'.jpg';
+  const image=await (await fetch(photo)).blob();
+  await refreshSession();
+  if(uid()!==user)throw Error('Bitte melde dich erneut an.');
+  const result=await fetch(endpoint+'/'+storagePath+key,{
+    method:'POST',headers:{apikey:publicKey,Authorization:'Bearer '+session.access_token,'Content-Type':'image/jpeg'},body:image
+  });
+  if(!result.ok)throw Error('Das Bild konnte nicht gespeichert werden. Versuche es erneut.');
+  return key;
+}
+
+async function removePhotos(paths){
+  if(paths.length)await api(storagePath.slice(0,-1),'DELETE',{prefixes:paths});
+}
+
 async function changeItem(item,action){
- if(demo){
- const rest=read('offers',examples).filter(x=>x.id!==item.id);
- save('offers',action==='DELETE'?rest:[item,...rest])
- }else await api('rest/v1/offers'+(action==='POST'?'':'?id=eq.'+item.id),action,action==='DELETE'?undefined:item);
- await sync()
+  if(demo){
+    const rest=read('offers',examples).filter(x=>x.id!==item.id);
+    save('offers',action==='DELETE'?rest:[item,...rest]);
+    await sync();
+    return;
+  }
+  const user=uid(),old=get(item.id);
+  if(!user || (action!=='POST' && (old?.owner!==user || !available(old)))){
+    throw Error('Dieses Inserat kannst du nicht mehr ändern.');
+  }
+  const {id,title,description,category,quality,city,zip,gift,photo}=item;
+  const fields={title,description,category,quality,city,zip,gift};
+  if(action==='POST')Object.assign(fields,{id,author:session.name});
+  const previous=old?.photos||[];
+  let upload;
+  if(action!=='DELETE' && photo!==old?.photo){
+    upload=await uploadPhoto(photo,user);
+    fields.photo=upload;
+    fields.photos=[upload,...previous.slice(1)];
+  }
+  const path='rest/v1/offers'+(action==='POST'?'':'?id=eq.'+encodeURIComponent(id));
+  let rows;
+  try{
+    if(user!==uid())throw Error('Bitte melde dich erneut an.');
+    rows=await api(path,action,action==='DELETE'?undefined:fields,true);
+    if(!rows?.length)throw Error('Das Inserat konnte nicht geändert werden.');
+  }catch(e){
+    // Only clean up rejected writes. An interrupted response may already have committed.
+    if(upload && e.status>=400 && e.status<500 && uid()===user)await removePhotos([upload]).catch(()=>{});
+    throw e;
+  }
+  ++revision;
+  items=items.filter(x=>x.id!==id);
+  if(action!=='DELETE')items.unshift(marketItem(rows[0]));
+  else messages=messages.filter(m=>m.item!==id);
+  const removed=action==='DELETE'?previous:upload?previous.slice(0,1):[];
+  if(removed.length && user===uid())await removePhotos(removed).catch(()=>toast('Alte Bilder konnten nicht entfernt werden.'));
 }
-async function send(m){
- if(demo)save('messages',[...read('messages',samples),m]);
- else await api('rest/v1/messages','POST',m);
- await sync()
+
+async function send(message) {
+  if (demo) {
+    const log=read('messages', samples);
+    if (log.some(m=>m.item===message.item&&m.guest===message.guest&&m.sender===uid()&&m.body===message.body&&Date.now()-Date.parse(m.created)<10000)) throw Error('Nachricht bereits gesendet.');
+    save('messages', [...log, {...message,created:new Date().toISOString()}]);
+    await syncMessages();
+    return;
+  }
+  const { item, guest, nickname, body } = message;
+  const rows = await api('rest/v1/offer_messages', 'POST', { item, guest, nickname, body }, true);
+  if (uid() === message.sender && !messages.some(entry => entry.id === rows[0].id)) messages.push(rows[0]);
 }

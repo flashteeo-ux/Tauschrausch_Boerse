@@ -1,3 +1,9 @@
+// The signup confirmation returns to the landing page. Do not forward session tokens.
+const confirmation = new URLSearchParams(location.hash.slice(1));
+if (confirmation.has('access_token') || confirmation.has('error')) {
+  location.replace('markt.html#' + (confirmation.has('error') ? 'error=confirmation' : 'confirmation=1'));
+}
+
 const dialog = document.querySelector('dialog');
 const title = dialog.querySelector('h2');
 const video = dialog.querySelector('video');

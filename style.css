@@ -315,3 +315,7 @@ dialog:has(.listing){
  .listing-contact{padding-top:13px}
  .listing .desc{font-size:.95rem;line-height:1.5}
 }
+
+.market-mode{margin-top:24px;font-size:.88rem;color:var(--olive);flex-wrap:wrap;gap:8px}
+.market-mode a,.empty a{color:var(--olive);text-underline-offset:3px}
+#market-error:not(:empty){margin-bottom:16px}

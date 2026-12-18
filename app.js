@@ -25,7 +25,8 @@ const btn=(a,t,c='',label='')=>`<button type="button" class="${c}" data-action="
 const options=(list,value)=>list.map(x=>`<option ${x===value?'selected':''}>${esc(x)}</option>`).join('');
 const cats=['Alle','Elektronik','Wohnen','Kleidung','Sport','Bücher','Spiele','Gratis'],icons=['all','tech','home','shirt','sport','book','game','gift'], qualities=['Wie neu','Sehr gut','Gut','Gebraucht'];
 let page='market',q='',cat='Alle',order='Neueste',filters={},pending='',picture='',timer,active='';
-const likes=()=>read('likes-'+(uid()||'guest'),[]),get=id=>items.find(i=>i.id===id);
+const likeKey=()=>(demo?'likes-':'market-likes-')+(uid()||'guest');
+const likes=()=>read(likeKey(),[]),get=id=>items.find(i=>i.id===id);
 const avatar=()=>uid()==='Lukas'?'<img class="avatar" src="lukas.jpg" alt="Lukas">':`<span class="avatar">${esc(session.name[0].toUpperCase())}</span>`;
 function toast(s){$('#toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3200)}
 function popup(html){
@@ -66,16 +67,22 @@ const meta=i=>`<span class="meta">${ic('pin')}${esc(i.city)}<i></i>${esc(i.quali
 function cards(list,empty,action='reset',label='Zum Markt'){
  return list.map(i=>`<article class="card">${btn('show:'+i.id,`<span class="photo"><img src="${esc(i.photo)}" alt="">${badge(i)}</span><strong>${esc(i.title)}</strong>${meta(i)}`,'product')}${btn('like:'+i.id,ic('heart'),'circle heart '+(likes().includes(i.id)?'liked':''),'Merkliste für '+i.title+' ändern')}</article>`).join('')||`<div class="empty"><h3>${empty}</h3>${btn(action,label,'secondary')}</div>`
 }
+let renderedOffers;
 function feed(){
- const list=items.filter(i=>(cat==='Alle'||i.category===cat||cat==='Gratis'&&i.gift)&&(!filters.type||i.gift===(filters.type==='Gratis'))&&(!filters.quality||i.quality===filters.quality)&&(!filters.city||i.city===filters.city)&&q.trim().toLowerCase().split(/\s+/).every(s=>[i.title,i.description,i.category,i.city,i.zip,i.author,i.gift?'gratis':'tauschen'].join(' ').toLowerCase().includes(s)));
+ renderedOffers=items;
+ const list=items.filter(i=>available(i)&&(cat==='Alle'||i.category===cat||cat==='Gratis'&&i.gift)&&(!filters.type||i.gift===(filters.type==='Gratis'))&&(!filters.quality||i.quality===filters.quality)&&(!filters.city||i.city===filters.city)&&q.trim().toLowerCase().split(/\s+/).every(s=>[i.title,i.description,i.category,i.city,i.zip,i.author,i.gift?'gratis':'tauschen'].join(' ').toLowerCase().includes(s)));
  if(order==='Älteste')list.reverse();if(order==='Titel A–Z')list.sort((a,b)=>a.title.localeCompare(b.title,'de'));
- $('#results').innerHTML=cards(list,'Keine passenden Inserate','reset','Filter zurücksetzen');
+ $('#results').innerHTML=!items.some(available)
+   ? cards([],'Noch keine Inserate im Markt','new','Erstes Inserat erstellen')
+   : cards(list,'Keine passenden Inserate','reset','Filter zurücksetzen');
  $('#heading').textContent=q.trim()||Object.values(filters).some(Boolean)?list.length+' Treffer':cat==='Alle'?'Für dich':cat
 }
 function market(){
  main.innerHTML=`<section class="hero"><img src="hero.jpg?v=olive1" alt=""><h1>Gute Dinge?<br><span>Zweite Runde.</span></h1><p>Tausche und verschenke Dinge in deiner Nähe. <span>Ganz ohne Geld.</span></p><form id="search" class="search row">${ic('search')}<input aria-label="Inserate suchen" type="search" placeholder="Inserate suchen" value="${esc(q)}"><button class="primary">Suchen</button></form></section>
+ ${demo?'<div class="market-mode spread"><span>Lokale Demo · Nur auf diesem Gerät</span><a href="markt.html">Zum gemeinsamen Markt</a></div>':''}
  <div class="chips row"><div class="scroll">${cats.map((c,j)=>btn('cat:'+c,ic(icons[j])+c,'chip '+(cat===c?'on':''))).join('')}</div>${btn('filters',ic('filter')+'Filter','chip filter '+(Object.values(filters).some(Boolean)?'on':''),'Filter')}</div>
- <div class="section spread"><h2 id="heading"></h2><label class="sort">${ic('sort')}<select aria-label="Sortieren">${options(['Neueste','Älteste','Titel A–Z'],order)}</select>${ic('down')}</label></div><div id="results" class="grid"></div>`;
+ <div class="section spread"><h2 id="heading"></h2><label class="sort">${ic('sort')}<select aria-label="Sortieren">${options(['Neueste','Älteste','Titel A–Z'],order)}</select>${ic('down')}</label></div><p class="error" id="market-error" role="alert"></p><div id="results" class="grid"></div>
+ ${demo?'':'<div class="market-mode spread"><span>Gemeinsamer Markt</span><a href="markt.html?demo=1">Lokale Demo öffnen</a></div>'}`;
  $('.search input').oninput=e=>{q=e.target.value;feed()};$('.sort select').onchange=e=>{order=e.target.value;feed()};feed()
 }
 
@@ -84,6 +91,12 @@ const field=(label,key,value='',attrs='required maxlength="60"')=>`<label class=
 const submit=t=>`<button class="primary">${t}</button>`;
 function filterBox(){
  popup(`<form class="stack" id="filters"><h2>Filter</h2>${select('Angebot','type',['Tauschen','Gratis'],filters.type,'Alle Angebote')}${select('Zustand','quality',qualities,filters.quality,'Jeder Zustand')}${select('Abholort','city',[...new Set(items.map(i=>i.city))].sort(),filters.city,'Alle Orte')}<div class="pair">${btn('clear','Zurücksetzen','secondary')}${submit('Anwenden')}</div></form>`)
+}
+function loginHint(message){
+ const hint=document.createElement('p');
+ hint.className='note';
+ hint.textContent=message;
+ $('#login h2').after(hint);
 }
 function auth(reg){
  const pass=(key,title)=>`<label class="field">${title}<span><input name="${key}" type="password" required autocomplete="${reg?'new':'current'}-password">${btn('eye',ic('eye'),'','Passwort anzeigen oder verbergen')}</span></label>`;
@@ -106,7 +119,7 @@ modal.addEventListener('load',({target:photo})=>{
 },true);
 
 function sellerOffers(item,origin,restore){
- const others=items.filter(o=>o.owner===item.owner&&o.id!==item.id&&!o.hidden&&(!o.status||o.status==='available'));
+ const others=items.filter(o=>o.owner===item.owner&&o.id!==item.id&&available(o));
  const count=others.length;
  const label=count===1?'1 weiteres Inserat':count+' weitere Inserate';
  const seller=`<span class="avatar" aria-hidden="true">${esc(item.author?.charAt(0).toUpperCase())}</span>
@@ -140,7 +153,7 @@ function detail(i,origin='',restore=false){
      </div>
      ${i.description?'<p class="desc">'+esc(i.description)+'</p>':''}
      ${sellerOffers(i,origin,restore)}
-     <div class="listing-actions">${own?btn('edit:'+i.id,'Bearbeiten','secondary')+btn('delete:'+i.id,'Löschen','danger'):btn('talk:'+i.id,ic('chat')+'Nachricht senden','primary')}</div>
+     <div class="listing-actions">${!available(i)?'<p class="note">Dieses Inserat ist nicht mehr verfügbar.</p>':own?btn('edit:'+i.id,'Bearbeiten','secondary')+btn('delete:'+i.id,'Löschen','danger'):btn('talk:'+i.id,ic('chat')+'Nachricht senden','primary')}</div>
    </div>
  </div>`);
  if(restore)modal.querySelector('.seller-offers summary')?.focus();
@@ -154,7 +167,7 @@ function editor(i={}){
  ${field('Titel','title',i.title)}<label class="field">Beschreibung<textarea name="description" rows="3" required maxlength="1500" placeholder="Was sollte man über den Artikel wissen?">${esc(i.description)}</textarea></label>
  ${select('Angebot','type',['Tauschen','Gratis'],i.gift?'Gratis':'Tauschen')}<div class="pair">${select('Kategorie','category',cats.slice(1,-1).concat('Sonstiges'),i.category)}${select('Zustand','quality',qualities,i.quality)}</div>
  <h3>Abholort</h3><div class="pair">${field('PLZ','zip',i.zip,'required inputmode="numeric" pattern="[0-9]{4}" maxlength="4"')}${field('Ort','city',i.city)}</div>
- ${field('Strasse und Hausnummer','street',read('address-'+uid()+'-'+i.id,''),'placeholder="Optional · nur auf diesem Gerät" maxlength="120"')}${submit(i.id?'Änderungen speichern':'Veröffentlichen')}</form>`);
+ ${field('Strasse und Hausnummer','street',read('address-'+uid()+'-'+i.id,''),'placeholder="Optional · nur auf diesem Gerät" maxlength="120"')}${demo?'':'<p class="note">Foto, Anzeigename, PLZ, Ort und Beschreibung sind öffentlich sichtbar. Deine Strasse bleibt auf diesem Gerät.</p>'}${submit(i.id?'Änderungen speichern':'Veröffentlichen')}</form>`);
  if(picture)$('.upload').style.backgroundImage='url("'+picture+'")';
  $('.upload input').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
@@ -167,7 +180,7 @@ function editor(i={}){
  }
 }
 function account(){
- const mine=items.filter(i=>i.owner===uid());
+ const mine=items.filter(i=>available(i)&&i.owner===uid());
  panel('Konto',`<div class="spread profile"><div class="row">${avatar()}<div><h3>${esc(session.name)}</h3><small>${esc(mine[0]?.city||'')} · ${mine.length} Inserat${mine.length===1?'':'e'}</small></div></div>${btn('logout','Abmelden','secondary')}</div>${demo?'<p class="note">Lokale Demo · Inserate, Konten und Chats bleiben in diesem Browser.</p>':''}<div class="spread"><h2>Meine Inserate</h2>${btn('new',ic('plus')+'Inserat','primary')}</div><div class="grid">${cards(mine,'Noch keine Inserate','new','Inserat erstellen')}</div>`)
 }
 const threadRow=(i,a,name,sub)=>btn(a,`<img src="${esc(i.photo)}" alt=""><span><strong>${esc(name)}</strong><small>${esc(i.title)}</small><small class="note">${esc(sub)}</small></span>`,'row thread');
@@ -195,9 +208,9 @@ function go(a){
  page=k==='talk'?'chats':k;nav();
  switch(k){
  case 'market':market();break;
- case 'likes':main.innerHTML='<h1 class="section">Merkliste</h1><div class="grid">'+cards(items.filter(i=>likes().includes(i.id)),'Noch nichts gemerkt')+'</div>';break;
+ case 'likes':main.innerHTML='<h1 class="section">Merkliste</h1><div class="grid">'+cards(items.filter(i=>available(i)&&likes().includes(i.id)),'Noch nichts gemerkt')+'</div>';break;
  case 'account':account();break;
- case 'edit':case 'new':editor(get(id));break;
+ case 'edit':case 'new':if(id&&get(id)?.owner!==uid())return go('market');editor(get(id));break;
  case 'chats':chats();break;
  case 'talk':talk(id,guest);break;
  }
@@ -210,6 +223,7 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-action]');if(!b)return;
  const a=b.dataset.action,[k,id]=a.split(':'),i=get(id);
  try{switch(k){
+ case 'retry':await start();break;
  case 'close':modal.close();break;
  case 'show':detail(i);break;
  case 'related':{
@@ -218,22 +232,24 @@ document.addEventListener('click',async e=>{
    break;
  }
  case 'return-offer':detail(i,'',true);break;
- case 'reset':reset();break;
+ case 'reset':reset();refreshMarket();break;
  case 'cat':cat=id;if(cat==='Gratis')filters.type='';$('.scroll .on')?.classList.remove('on');b.classList.add('on');feed();break;
  case 'filters':filterBox();break;
  case 'clear':filters={};modal.close();market();break;
  case 'like':{
- const l=likes(),on=!l.includes(id);save('likes-'+(uid()||'guest'),on?[...l,id]:l.filter(v=>v!==id));
+ const l=likes(),on=!l.includes(id);save(likeKey(),on?[...l,id]:l.filter(v=>v!==id));
  document.querySelectorAll('[data-action="like:'+id+'"]').forEach(el=>{
    el.classList.toggle('liked',on);
    if(el.hasAttribute('aria-pressed'))el.setAttribute('aria-pressed',String(on));
  });
- if(page==='likes'&&!on)main.querySelector('.grid').innerHTML=cards(items.filter(n=>likes().includes(n.id)),'Noch nichts gemerkt');break}
+ if(page==='likes'&&!on)main.querySelector('.grid').innerHTML=cards(items.filter(n=>available(n)&&likes().includes(n.id)),'Noch nichts gemerkt');break}
  case 'delete':popup(`<div class="stack"><h2>Inserat löschen?</h2><p class="desc">„${esc(i.title)}“ und die zugehörigen Chats werden entfernt.</p><div class="pair">${btn('show:'+id,'Abbrechen','secondary')}${btn('remove:'+id,'Löschen','danger')}</div></div>`);break;
  case 'remove':if(i.owner===uid()){await changeItem(i,'DELETE');localStorage.removeItem('address-'+uid()+'-'+id);go('account');toast('Inserat gelöscht')}break;
- case 'logout':if(!demo)await api('auth/v1/logout','POST');setSession(false);await sync();reset();toast('Du bist abgemeldet');break;
+ case 'logout':
+   try{await logout()}finally{pending='';items=[];await start()}
+   toast('Du bist abgemeldet');break;
  case 'signup':case 'login':auth(k==='signup');break;
- case 'demo':setSession({id:'Lukas',name:'Lukas'});await signed();break;
+ case 'demo':if(!demo)return;setSession({id:'Lukas',name:'Lukas'});await signed();break;
  case 'eye':{const input=b.previousElementSibling;input.type=input.type==='password'?'text':'password';break}
  default:await sync();go(a)
  }}catch(err){error(err)}
@@ -243,8 +259,15 @@ document.addEventListener('submit',async e=>{
  try{switch(f.id){
  case 'search':feed();$('#heading').scrollIntoView({behavior:'smooth',block:'nearest'});break;
  case 'filters':filters=d;if(cat==='Gratis'&&d.type==='Tauschen')cat='Alle';modal.close();market();break;
- case 'login':case 'signup':if(f.id==='signup'&&d.password!==d.repeat)throw Error('Die Passwörter stimmen nicht überein.');await login(d,f.id==='signup');await signed();break;
+ case 'login':case 'signup':if(f.id==='signup'&&d.password!==d.repeat)throw Error('Die Passwörter stimmen nicht überein.');if(await login(d,f.id==='signup')===false){
+   auth(false);
+   $('#login [name=email]').value=d.email;
+   loginHint('Bitte bestätige deine E-Mail-Adresse im Postfach und melde dich danach an.');
+   break;
+ }
+ await signed();break;
  case 'editor':{
+ if(!uid())throw Error('Bitte melde dich erneut an.');
  if(!picture||!d.title.trim()||!d.description.trim()||!d.city.trim())throw Error('Bitte ergänze Foto, Titel, Beschreibung und Ort.');
  const id=f.dataset.id||crypto.randomUUID(),{type,street,...rest}=d;
  await changeItem({...rest,id,photo:picture,gift:type==='Gratis',owner:uid(),author:session.name},f.dataset.id?'PATCH':'POST');
@@ -256,10 +279,53 @@ document.addEventListener('submit',async e=>{
 });
 async function refreshChat(){
  if(page!=='chats'||modal.open||document.hidden)return;
- const old=messages.length;await sync();
- if(page!=='chats'||messages.length===old)return;
+ const old=messages.length;await syncMessages();
+ if(!uid()&&page==='chats'){go('market');return}
+ if(page!=='chats'||modal.open||messages.length===old)return;
  if(!active)return chats();
  const draft=$('#message input').value;if(!draft)talk(...active.split(':').slice(1))
 }
-sync().then(()=>go('market')).catch(error);
+async function start(){
+ main.innerHTML='<div class="empty" role="status">Inserate werden geladen …</div>';
+ try{
+   await sync();
+   go('market');
+ }catch(e){
+   nav();
+   main.innerHTML='<div class="empty"><h2>Der Markt ist gerade nicht erreichbar</h2><p class="error" role="alert"></p>'+btn('retry','Erneut versuchen','primary')+'<a href="markt.html?demo=1">Lokale Demo öffnen</a></div>';
+   error(e);
+ }
+ if(!demo&&location.hash){
+   const result=new URLSearchParams(location.hash.slice(1));
+   if(result.has('access_token')||result.has('error')||result.has('confirmation')){
+     history.replaceState(null,'',location.pathname+location.search);
+     auth(false);
+     loginHint(result.has('error')?'Der Bestätigungslink ist abgelaufen oder ungültig.':'E-Mail bestätigt. Du kannst dich jetzt anmelden.');
+   }
+ }
+}
+window.addEventListener('storage',e=>{
+ if(e.key!==sessionKey)return;
+ const before=uid();
+ session=read(sessionKey,null);
+ if(before!==uid()){items=[];messages=[];modal.close();pending='';active='';start()}
+});
+
+let refreshingMarket=false;
+async function refreshMarket(){
+ if(demo||refreshingMarket||page!=='market'||modal.open||document.hidden||!$('#results'))return;
+ refreshingMarket=true;
+ const user=uid();
+ try{
+   if(!await syncOffers()||page!=='market'||modal.open||!$('#results'))return;
+   $('#market-error').textContent='';
+   if(user!==uid())nav();
+   if(JSON.stringify(renderedOffers)!==JSON.stringify(items))feed();
+ }catch{
+   if($('#market-error'))$('#market-error').textContent='Der Markt konnte nicht aktualisiert werden. Du siehst den letzten Stand.';
+ }finally{refreshingMarket=false}
+}
+document.addEventListener('visibilitychange',refreshMarket);
+setInterval(refreshMarket,30000);
+start();
 setInterval(()=>refreshChat().catch(error),8000);
