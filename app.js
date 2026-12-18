@@ -28,7 +28,33 @@ let page='market',q='',cat='Alle',order='Neueste',filters={},pending='',picture=
 const likes=()=>read('likes-'+(uid()||'guest'),[]),get=id=>items.find(i=>i.id===id);
 const avatar=()=>uid()==='Lukas'?'<img class="avatar" src="lukas.jpg" alt="Lukas">':`<span class="avatar">${esc(session.name[0].toUpperCase())}</span>`;
 function toast(s){$('#toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3200)}
-function popup(html){modal.innerHTML=btn('close',ic('x'),'close circle','Schliessen')+html+'<p class="error" role="alert"></p>';if(!modal.open)modal.showModal();modal.scrollTop=0}
+function popup(html){
+ modal.innerHTML=btn('close',ic('x'),'close circle','Schliessen')+html+'<p class="error" role="alert"></p>';
+ const listing=modal.querySelector('.listing');
+ if(listing) modal.setAttribute('aria-labelledby','listing-title');
+ else modal.removeAttribute('aria-labelledby');
+ modal.setAttribute('closedby',listing?'any':'closerequest');
+ if(!modal.open)modal.showModal();
+ else modal.querySelector('.close').focus({preventScroll:true});
+ modal.scrollTop=0;
+}
+
+// Older browsers deliver backdrop clicks to the dialog itself, including its padding.
+if(!('closedBy' in modal)){
+ let pressedOutside=false;
+ function onBackdrop(e){
+  if(e.target!==modal || modal.getAttribute('closedby')!=='any')return false;
+  const box=modal.getBoundingClientRect();
+  return e.clientX<box.left || e.clientX>=box.right || e.clientY<box.top || e.clientY>=box.bottom;
+ }
+ modal.addEventListener('pointerdown',e=>{pressedOutside=e.button===0 && onBackdrop(e)});
+ modal.addEventListener('pointercancel',()=>{pressedOutside=false});
+ modal.addEventListener('click',e=>{
+  if(pressedOutside && onBackdrop(e))modal.close();
+  pressedOutside=false;
+ });
+}
+
 function nav(){
  const navBtn=(p,i,s)=>btn(p,ic(i)+s,page===p?'selected':'');
  const market=navBtn('market','market','Markt'),fav=navBtn('likes','heart','Merkliste'),chat=ic('chat')+'Chats'+(uid()==='Lukas'&&!read('seen',false)?'<span class="count">1</span>':'');
@@ -66,7 +92,27 @@ function auth(reg){
 function detail(i){
  if(!i)return toast('Dieses Inserat ist nicht mehr verfügbar.');
  const own=i.owner===uid();
- popup(`<div class="stack"><img src="${esc(i.photo)}" class="detail" alt="${esc(i.title)}"><div class="spread"><h2>${esc(i.title)}</h2>${badge(i)}</div>${meta({...i,city:[i.zip,i.city].filter(Boolean).join(' ')})}<p class="desc">${esc(i.description)}</p><div class="spread"><strong>Von ${esc(i.author)}</strong>${btn('like:'+i.id,ic('heart'),'circle '+(likes().includes(i.id)?'liked':''),'Merken')}</div>${own?'<div class="pair">'+btn('edit:'+i.id,'Bearbeiten','secondary')+btn('delete:'+i.id,'Löschen','danger')+'</div>':btn('talk:'+i.id,ic('chat')+'Nachricht senden','primary')}</div>`)
+ const saved=likes().includes(i.id);
+ const locationText=[i.zip,i.city].filter(Boolean).join(' ');
+ popup(`<div class="listing">
+   <div class="listing-media">
+     <img src="${esc(i.photo)}" class="detail" alt="${esc(i.title)}">
+     <button type="button" class="circle detail-like ${saved?'liked':''}" data-action="like:${esc(i.id)}" aria-label="Merken" aria-pressed="${saved}">${ic('heart')}</button>
+   </div>
+   <div class="listing-info">
+     <div class="listing-type">${badge(i)}<span>${esc(i.category)}</span></div>
+     <div>
+       <h2 id="listing-title">${esc(i.title)}</h2>
+       ${meta({...i,city:locationText})}
+     </div>
+     ${i.description?'<p class="desc">'+esc(i.description)+'</p>':''}
+     <div class="seller listing-contact">
+       <span class="avatar" aria-hidden="true">${esc(i.author?.charAt(0).toUpperCase())}</span>
+       <span><small>Angeboten von</small><strong>${esc(i.author)}</strong></span>
+     </div>
+     <div class="listing-actions">${own?btn('edit:'+i.id,'Bearbeiten','secondary')+btn('delete:'+i.id,'Löschen','danger'):btn('talk:'+i.id,ic('chat')+'Nachricht senden','primary')}</div>
+   </div>
+ </div>`);
 }
 function panel(title,content,back='market',label='Markt'){
  main.innerHTML=`<section class="panel stack">${btn(back,'‹ '+label,'back')}<h1>${esc(title)}</h1>${content}<p class="error" role="alert"></p></section>`
@@ -141,7 +187,10 @@ document.addEventListener('click',async e=>{
  case 'clear':filters={};modal.close();market();break;
  case 'like':{
  const l=likes(),on=!l.includes(id);save('likes-'+(uid()||'guest'),on?[...l,id]:l.filter(v=>v!==id));
- document.querySelectorAll('[data-action="like:'+id+'"]').forEach(el=>el.classList.toggle('liked',on));
+ document.querySelectorAll('[data-action="like:'+id+'"]').forEach(el=>{
+   el.classList.toggle('liked',on);
+   if(el.hasAttribute('aria-pressed'))el.setAttribute('aria-pressed',String(on));
+ });
  if(page==='likes'&&!on)main.querySelector('.grid').innerHTML=cards(items.filter(n=>likes().includes(n.id)),'Noch nichts gemerkt');break}
  case 'delete':popup(`<div class="stack"><h2>Inserat löschen?</h2><p class="desc">„${esc(i.title)}“ und die zugehörigen Chats werden entfernt.</p><div class="pair">${btn('show:'+id,'Abbrechen','secondary')}${btn('remove:'+id,'Löschen','danger')}</div></div>`);break;
  case 'remove':if(i.owner===uid()){await changeItem(i,'DELETE');localStorage.removeItem('address-'+uid()+'-'+id);go('account');toast('Inserat gelöscht')}break;
