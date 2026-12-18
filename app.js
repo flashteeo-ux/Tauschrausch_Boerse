@@ -90,7 +90,7 @@ const select=(label,key,list,value,first='')=>`<label class="field">${label}<sel
 const field=(label,key,value='',attrs='required maxlength="60"')=>`<label class="field">${label}<input name="${key}" value="${esc(value)}" ${attrs}></label>`;
 const submit=t=>`<button class="primary">${t}</button>`;
 function filterBox(){
- popup(`<form class="stack" id="filters"><h2>Filter</h2>${select('Angebot','type',['Tauschen','Gratis'],filters.type,'Alle Angebote')}${select('Zustand','quality',qualities,filters.quality,'Jeder Zustand')}${select('Abholort','city',[...new Set(items.map(i=>i.city))].sort(),filters.city,'Alle Orte')}<div class="pair">${btn('clear','Zurücksetzen','secondary')}${submit('Anwenden')}</div></form>`)
+ popup(`<form class="stack" id="filters"><h2>Filter</h2>${select('Angebot','type',['Tauschen','Gratis'],filters.type,'Alle Angebote')}${select('Zustand','quality',qualities,filters.quality,'Jeder Zustand')}${select('Abholort','city',[...new Set(items.filter(available).map(i=>i.city))].sort(),filters.city,'Alle Orte')}<div class="pair">${btn('clear','Zurücksetzen','secondary')}${submit('Anwenden')}</div></form>`)
 }
 function loginHint(message){
  const hint=document.createElement('p');
@@ -191,28 +191,43 @@ function account(){
  const mine=items.filter(i=>available(i)&&i.owner===uid());
  panel('Konto',`<div class="spread profile"><div class="row">${avatar()}<div><h3>${esc(session.name)}</h3><small>${esc(mine[0]?.city||'')} · ${mine.length} Inserat${mine.length===1?'':'e'}</small></div></div>${btn('logout','Abmelden','secondary')}</div>${demo?'<p class="note">Lokale Demo · Inserate, Konten und Chats bleiben in diesem Browser.</p>':''}<div class="spread"><h2>Meine Inserate</h2>${btn('new',ic('plus')+'Inserat','primary')}</div><div class="grid">${cards(mine,'Noch keine Inserate','new','Inserat erstellen')}</div>`)
 }
-const threadRow=(i,a,name,sub)=>btn(a,`<img src="${esc(i.photo)}" alt=""><span><strong>${esc(name)}</strong><small>${esc(i.title)}</small><small class="note">${esc(sub)}</small></span>`,'row thread');
+const threadRow=(i,a,name,sub)=>btn(a,`${i.photo?'<img src="'+esc(i.photo)+'" alt="">':''}<span><strong>${esc(name)}</strong><small>${esc(i.title)}${i.status==='removed'?' · Entfernt':''}</small><small class="note">${esc(sub)}</small></span>`,'row thread');
 function chats(){
  const rows=new Map();
  for(const m of messages){
- const i=get(m.item);if(!i||![i.owner,m.guest].includes(uid()))continue;
+ const i=chatItem(m.item);if(!i||![i.owner,m.guest].includes(uid()))continue;
  const key='talk:'+i.id+':'+m.guest;rows.delete(key);rows.set(key,threadRow(i,key,i.owner===uid()?m.nickname:i.author,m.body))
  }
  panel('Chats','<div class="stack threads">'+([...rows.values()].reverse().join('')||'<p>Öffne ein Inserat und wähle „Nachricht senden“, um einen Chat zu starten.</p>')+'</div>')
 }
+function renderMessages(id,guest){
+ const box=$('.messages');
+ const log=messages.filter(m=>m.item===id&&m.guest===guest);
+ const item=chatItem(id);
+ const html=log.map(m=>`<div class="bubble desc ${m.sender===uid()?'mine':''}">${esc(m.body)}</div>`).join('')||`<p class="note">${item?.gift?'Frag nach einem Abholtermin.':'Frag nach einem Tausch oder schlage einen Gegenstand vor.'}</p>`;
+ if(box.innerHTML===html)return;
+ const atBottom=!box.childElementCount||box.scrollHeight-box.clientHeight-box.scrollTop<40;
+ box.innerHTML=html;
+ if(atBottom)box.scrollTop=box.scrollHeight;
+}
 function talk(id,guest=uid()){
- const i=get(id);if(!i)return go('chats');
+ const i=chatItem(id);if(!i)return go('chats');
  const log=messages.filter(m=>m.item===id&&m.guest===guest);
  const name=i.owner===uid()?log[0]?.nickname:i.author;
  if(id==='0'&&uid()==='Lukas'){save('seen',true);nav()}
  active='talk:'+id+':'+guest;
- panel(name,threadRow(i,'show:'+id,i.author,i.city)+`<div class="messages" aria-live="polite">${log.map(m=>`<div class="bubble desc ${m.sender===uid()?'mine':''}">${esc(m.body)}</div>`).join('')||'<p class="note">'+(i.gift?'Frag nach einem Abholtermin.':'Frag nach einem Tausch oder schlage einen Gegenstand vor.')+'</p>'}</div><form id="message" class="row"><input name="body" required maxlength="1500" aria-label="Nachricht" placeholder="Nachricht schreiben"><button class="primary" aria-label="Senden">${ic('send')}</button></form>${demo?'<small class="note">Demo-Chat · Nachrichten bleiben auf diesem Gerät.</small>':''}`,'chats','Chats');
- $('.messages').scrollTop=$('.messages').scrollHeight
+ const archived=i.status==='removed';
+ const subject=archived?`<p class="note">${esc(i.title)} · Inserat entfernt. Der Verlauf bleibt lesbar.</p>`:threadRow(i,'show:'+id,i.author,i.city);
+ const composer=archived?'':`<form id="message" class="row"><input name="body" required maxlength="1500" aria-label="Nachricht" placeholder="Nachricht schreiben"><button class="primary" aria-label="Senden">${ic('send')}</button></form>`;
+ panel(name,subject+'<div class="messages" aria-live="polite"></div>'+composer+(demo?'<small class="note">Demo-Chat · Nachrichten bleiben auf diesem Gerät.</small>':''),'chats','Chats');
+ renderMessages(id,guest);
 }
 
+let startup=0;
 function go(a){
  const [k,id,guest]=a.split(':');modal.close();active='';
  if(['account','new','chats','talk','edit'].includes(k)&&!uid()){pending=a;auth(false);return}
+ ++startup;
  page=k==='talk'?'chats':k;nav();
  switch(k){
  case 'market':market();break;
@@ -226,7 +241,18 @@ function go(a){
 }
 function reset(){cat='Alle';q='';filters={};order='Neueste';go('market')}
 function error(e){const el=$(modal.open?'dialog .error':'main .error');const msg=e.name==='QuotaExceededError'?'Speicher voll. Lösche ein altes Inserat oder wähle ein kleineres Bild.':e.message;if(el)el.textContent=msg;else toast(msg)}
-async function signed(){await sync();go(pending||'account');pending=''}
+async function navigate(a){
+ go(a);
+ if(!uid()||modal.open)return;
+ if(page==='chats')await refreshChat();
+}
+async function signed(){
+ const destination=pending||'account';
+ pending='';
+ try{await syncOffers()}
+ catch(err){go('market');error(err);return}
+ await navigate(destination);
+}
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-action]');if(!b)return;
  const a=b.dataset.action,[k,id]=a.split(':'),i=get(id);
@@ -251,15 +277,24 @@ document.addEventListener('click',async e=>{
    if(el.hasAttribute('aria-pressed'))el.setAttribute('aria-pressed',String(on));
  });
  if(page==='likes'&&!on)main.querySelector('.grid').innerHTML=cards(items.filter(n=>available(n)&&likes().includes(n.id)),'Noch nichts gemerkt');break}
- case 'delete':popup(`<div class="stack"><h2>Inserat löschen?</h2><p class="desc">„${esc(i.title)}“ und die zugehörigen Chats werden entfernt.</p><div class="pair">${btn('show:'+id,'Abbrechen','secondary')}${btn('remove:'+id,'Löschen','danger')}</div></div>`);break;
- case 'remove':if(i.owner===uid()){await changeItem(i,'DELETE');localStorage.removeItem('address-'+uid()+'-'+id);go('account');toast('Inserat gelöscht')}break;
+ case 'delete':popup(`<div class="stack"><h2>Inserat entfernen?</h2><p class="desc">«${esc(i.title)}» verschwindet aus dem Markt. Bestehende Chats bleiben lesbar.</p><div class="pair">${btn('show:'+id,'Abbrechen','secondary')}${btn('remove:'+id,'Entfernen','danger')}</div></div>`);break;
+ case 'remove':
+   if(i?.owner!==uid())break;
+   b.disabled=true;
+   try{
+     await changeItem(i,'DELETE');
+     save('address-'+i.owner+'-'+id,null);
+     go('account');toast('Inserat entfernt');
+   }finally{b.disabled=false}
+   break;
  case 'logout':
    try{await logout()}finally{pending='';items=[];await start()}
    toast('Du bist abgemeldet');break;
  case 'signup':case 'login':auth(k==='signup');break;
  case 'demo':if(!demo)return;setSession({id:'Lukas',name:'Lukas'});await signed();break;
  case 'eye':{const input=b.previousElementSibling;input.type=input.type==='password'?'text':'password';break}
- default:await sync();go(a)
+ case 'market':go('market');await refreshMarket();break;
+ default:await navigate(a)
  }}catch(err){error(err)}
 });
 document.addEventListener('submit',async e=>{
@@ -287,26 +322,61 @@ document.addEventListener('submit',async e=>{
  save('address-'+uid()+'-'+id,street);reset();toast(f.dataset.id?'Änderungen gespeichert':'Inserat veröffentlicht');break}
  case 'message':{
  if(!d.body.trim())return;const [,item,guest]=active.split(':'),nickname=guest===uid()?session.name:messages.find(m=>m.item===item&&m.guest===guest).nickname;
- await send({item,guest,nickname,sender:uid(),body:d.body.trim()});if(active==='talk:'+item+':'+guest){talk(item,guest);$('#message input').focus()}break}
+ await send({item,guest,nickname,sender:uid(),body:d.body.trim()});
+ if(f.isConnected&&active==='talk:'+item+':'+guest){
+   const input=f.elements.body;
+   if(input.value===d.body)input.value='';
+   renderMessages(item,guest);
+   $('.messages').scrollTop=$('.messages').scrollHeight;
+   input.focus();
+ }
+ break}
  }}catch(err){error(err)}finally{if(submitter)submitter.disabled=false}
 });
 async function refreshChat(){
  if(page!=='chats'||modal.open||document.hidden)return;
- const old=messages.length;await syncMessages();
+ const current=active;
+ const previous=messages;
+ try{await syncMessages()}
+ catch(err){
+   if(page==='chats'&&current===active&&!modal.open){
+     const warning=$('main .error');
+     if(warning){
+       warning.textContent='Chats konnten nicht geladen werden. '+err.message;
+       warning.dataset.sync='true';
+     }
+   }
+   return;
+ }
  if(!uid()&&page==='chats'){go('market');return}
- if(page!=='chats'||modal.open||messages.length===old)return;
- if(!active)return chats();
- const draft=$('#message input').value;if(!draft)talk(...active.split(':').slice(1))
+ if(page!=='chats'||modal.open||current!==active)return;
+ const warning=$('main [data-sync]');
+ if(warning){warning.textContent='';delete warning.dataset.sync}
+ if(!active){
+   if(JSON.stringify(previous)!==JSON.stringify(messages))chats();
+   return;
+ }
+ const [,item,guest]=active.split(':');
+ const listing=chatItem(item);
+ if(!listing)return go('chats');
+ if(listing.status==='removed'&&$('#message'))return talk(item,guest);
+ // Die Eingabe mitsamt Entwurf und Cursor bleibt beim Nachladen bestehen.
+ renderMessages(item,guest);
 }
 async function start(){
+ const version=++startup;
+ page='market';active='';
+ nav();
  main.innerHTML='<div class="empty" role="status">Inserate werden geladen …</div>';
  try{
-   await sync();
+   if(!await syncOffers()||version!==startup)return;
+   if(modal.open){nav();market();return}
    go('market');
  }catch(e){
+   if(version!==startup)return;
    nav();
    main.innerHTML='<div class="empty"><h2>Der Markt ist gerade nicht erreichbar</h2><p class="error" role="alert"></p>'+btn('retry','Erneut versuchen','primary')+'<a href="markt.html?demo=1">Lokale Demo öffnen</a></div>';
-   error(e);
+   $('main .error').textContent=e.message;
  }
  if(!demo&&location.hash){
    const result=new URLSearchParams(location.hash.slice(1));
@@ -320,7 +390,8 @@ async function start(){
 window.addEventListener('storage',e=>{
  if(e.key!==sessionKey)return;
  const before=uid();
- session=read(sessionKey,null);
+ temporary.delete(sessionKey);
+ session=readSession();
  if(before!==uid()){items=[];messages=[];modal.close();pending='';active='';start()}
 });
 
