@@ -44,3 +44,13 @@ Der vorhandene Markt nutzt die Projekt-URL und den öffentlichen Publishable Key
 2. E-Mail und Passwort aktivieren. In Supabase Auth die Site-URL, erlaubte Weiterleitungen und die Passwortanforderungen einrichten. Die Registrierung erwartet mindestens zehn Zeichen, Gross- und Kleinbuchstaben sowie eine Ziffer.
 3. Die Zieladresse in `supabase/functions/boerse-signup/index.ts` auf die eigene Startseite setzen und die Funktion mit der Konfiguration aus `supabase/config.toml` veröffentlichen.
 4. Die neue Projekt-URL und den Publishable Key in `data.js` eintragen. Ein Git-Push der Website führt keine SQL-Skripte aus und veröffentlicht keine Edge Functions.
+
+## Assistenzfunktionen für Gruppe 2
+
+Unter **Suche in Alltagssprache** funktionieren einfache Synonyme und PLZ-Umkreise. Die Suche kann auf dem eigenen Gerät gespeichert werden. Die **Bildsuche** vergleicht das Suchfoto lokal mit bis zu zwölf aktuellen Titelbildern. Beim Erstellen eines Inserats kann man bis zu sechs Fotos hinzufügen, den Entwurf aus Foto und Stichworten übernehmen und die Fotoqualität prüfen.
+
+Die Such- und Tauschvorschläge basieren auf Inseraten und Tauschwünschen. Die App zeigt Gegenartikel, Dreierketten mit Chatentwürfen, Übergabehinweise, einen lokalen Vergleich von zwei Schilderungen und einen Jahresrückblick an. Die Vorschläge lösen keine automatische Nachricht oder Dreierreservierung aus. Der zweiseitige Tausch nutzt weiterhin Supabase mit den vorhandenen Berechtigungen.
+
+Übersetzungen und mögliche Gesichtshinweise benötigen passende Browserfunktionen. Fotos und private Chattexte werden nicht an externe KI-Dienste gesendet. Für diese Erweiterung ist keine neue Datenbankmigration nötig. Die bisherige Anmeldung, Inserate und Chats bleiben in ihrem Supabase-Projekt.
+
+`node --test test/*.test.mjs` startet die bestehenden Markt- und Archivtests sowie die Assistenztests.

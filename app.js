@@ -70,7 +70,8 @@ function cards(list,empty,action='reset',label='Zum Markt'){
 let renderedOffers;
 function feed(){
  renderedOffers=items;
- const list=items.filter(i=>available(i)&&(cat==='Alle'||i.category===cat||cat==='Gratis'&&i.gift)&&(!filters.type||i.gift===(filters.type==='Gratis'))&&(!filters.quality||i.quality===filters.quality)&&(!filters.city||i.city===filters.city)&&q.trim().toLowerCase().split(/\s+/).every(s=>[i.title,i.description,i.category,i.city,i.zip,i.author,i.gift?'gratis':'tauschen'].join(' ').toLowerCase().includes(s)));
+ const list=items.filter(i=>matchesSearch(i,{q,cat,filters,smart:smartQuery}));
+ if(smartQuery&&order==='Neueste')list.sort((a,b)=>assist.covers(q,{title:b.title}).length-assist.covers(q,{title:a.title}).length);
  if(order==='Älteste')list.reverse();if(order==='Titel A–Z')list.sort((a,b)=>a.title.localeCompare(b.title,'de'));
  $('#results').innerHTML=!items.some(available)
    ? cards([],'Noch keine Inserate im Markt','new','Erstes Inserat erstellen')
@@ -81,14 +82,15 @@ function market(){
  main.innerHTML=`<section class="hero"><img src="hero.jpg?v=olive1" alt=""><h1>Gute Dinge?<br><span>Zweite Runde.</span></h1><p>Tausche und verschenke Dinge in deiner Nähe. <span>Ganz ohne Geld.</span></p><form id="search" class="search row">${ic('search')}<input aria-label="Inserate suchen" type="search" placeholder="Inserate suchen" value="${esc(q)}"><button class="primary">Suchen</button></form></section>
  ${demo?'<div class="market-mode spread"><span>Lokale Demo · Nur auf diesem Gerät</span><a href="markt.html">Zum gemeinsamen Markt</a></div>':''}
  <div class="chips row"><div class="scroll">${cats.map((c,j)=>btn('cat:'+c,ic(icons[j])+c,'chip '+(cat===c?'on':''))).join('')}</div>${btn('filters',ic('filter')+'Filter','chip filter '+(Object.values(filters).some(Boolean)?'on':''),'Filter')}</div>
+ ${assistMarket()}<div class="row wrap market-tools">${btn('searches','Suchaufträge','secondary')}${uid()?btn('matches','Tausch-Matches','secondary')+btn('trades','Tauschanfragen','secondary'):''}</div>
  <div class="section spread"><h2 id="heading"></h2><label class="sort">${ic('sort')}<select aria-label="Sortieren">${options(['Neueste','Älteste','Titel A–Z'],order)}</select>${ic('down')}</label></div><p class="error" id="market-error" role="alert"></p><div id="results" class="grid"></div>
  ${demo?'':'<div class="market-mode spread"><span>Gemeinsamer Markt</span><a href="markt.html?demo=1">Lokale Demo öffnen</a></div>'}`;
- $('.search input').oninput=e=>{q=e.target.value;feed()};$('.sort select').onchange=e=>{order=e.target.value;feed()};feed()
+ $('.search input').oninput=e=>{smartQuery=false;q=e.target.value;feed()};$('.sort select').onchange=e=>{order=e.target.value;feed()};feed()
 }
 
 const select=(label,key,list,value,first='')=>`<label class="field">${label}<select name="${key}">${first?'<option value="">'+first+'</option>':''}${options(list,value)}</select></label>`;
 const field=(label,key,value='',attrs='required maxlength="60"')=>`<label class="field">${label}<input name="${key}" value="${esc(value)}" ${attrs}></label>`;
-const submit=t=>`<button class="primary">${t}</button>`;
+const submit=t=>`<button type="submit" class="primary">${t}</button>`;
 function filterBox(){
  popup(`<form class="stack" id="filters"><h2>Filter</h2>${select('Angebot','type',['Tauschen','Gratis'],filters.type,'Alle Angebote')}${select('Zustand','quality',qualities,filters.quality,'Jeder Zustand')}${select('Abholort','city',[...new Set(items.filter(available).map(i=>i.city))].sort(),filters.city,'Alle Orte')}<div class="pair">${btn('clear','Zurücksetzen','secondary')}${submit('Anwenden')}</div></form>`)
 }
@@ -104,9 +106,9 @@ function auth(reg){
 }
 // Keep the original in focus and use its colours only in the unused space.
 modal.addEventListener('load',({target:photo})=>{
- if(!photo.matches('.listing-media > img.detail'))return;
+ if(!photo.matches('.group-photo > img.detail'))return;
  const {naturalWidth:w,naturalHeight:h,parentElement:frame}=photo;
- if(!w||!h)return;
+ if(!w||!h||frame.querySelector('.photo-backdrop'))return;
  frame.style.setProperty('--photo-ratio',w/h);
  photo.style.maxWidth=w*1.25+'px';
  photo.style.maxHeight=h*1.25+'px';
@@ -141,7 +143,8 @@ function detail(i,origin='',restore=false){
  const locationText=[i.zip,i.city].filter(Boolean).join(' ');
  popup(`<div class="listing">
    <div class="listing-media">
-     <img src="${esc(i.photo)}" class="detail" alt="${esc(i.title)}">
+     <div class="gallery">${pictures(i).map((photo,n)=>`<div class="group-photo"><img class="detail" src="${esc(photo)}" alt="${esc(i.title)} · Foto ${n+1}"></div>`).join('')}</div>
+     ${pictures(i).length>1?'<div class="pics" aria-label="Weitere Fotos">'+pictures(i).map((photo,n)=>btn('groupPhoto:'+n,'<img src="'+esc(photo)+'" alt="Foto '+(n+1)+'">')).join('')+'</div>':''}
      <button type="button" class="circle detail-like ${saved?'liked':''}" data-action="like:${esc(i.id)}" aria-label="Merken" aria-pressed="${saved}">${ic('heart')}</button>
    </div>
    <div class="listing-info">
@@ -152,8 +155,10 @@ function detail(i,origin='',restore=false){
        ${meta({...i,city:locationText})}
      </div>
      ${i.description?'<p class="desc">'+esc(i.description)+'</p>':''}
+     ${i.wish&&!i.gift?'<p>Gesucht · '+esc(i.wish)+'</p>':''}
+     ${assistDetail(i.id)}
      ${sellerOffers(i,origin,restore)}
-     <div class="listing-actions">${!available(i)?'<p class="note">Dieses Inserat ist nicht mehr verfügbar.</p>':own?btn('edit:'+i.id,'Bearbeiten','secondary')+btn('delete:'+i.id,'Löschen','danger'):btn('talk:'+i.id,ic('chat')+'Nachricht senden','primary')}</div>
+     <div class="listing-actions">${!available(i)?'<p class="note">Dieses Inserat ist nicht mehr verfügbar.</p>':own?btn('edit:'+i.id,'Bearbeiten','secondary')+btn('delete:'+i.id,'Löschen','danger'):requestButton(i)+btn('talk:'+i.id,ic('chat')+'Nachricht senden','secondary')}</div>
    </div>
  </div>`);
  if(restore)modal.querySelector('.seller-offers summary')?.focus();
@@ -164,32 +169,24 @@ function panel(title,content,back='market',label='Markt'){
 function editor(i={}){
  picture=i.photo||'';
  panel(i.id?'Inserat bearbeiten':'Inserat erstellen',`<form id="editor" class="stack" data-id="${i.id||''}"><label class="upload"><input aria-label="Foto auswählen" type="file" accept="image/*" ${picture?'':'required'}><span>${picture?'Foto ändern':'+ Foto auswählen'}</span></label>
+ <label class="field">Stichworte für den Vorschlag<input id="assistKeywords" maxlength="160" placeholder="z. B. 24 Liter, mit Regenschutz"></label>
+ <div class="row wrap">${btn('recognise','Titel und Beschreibung vorschlagen','secondary').replace('data-action=', 'id="recognise" data-action=')}${btn('photoCheck','Fotos prüfen','secondary')}${btn('conditionHelp','Zustand und Reparatur','secondary')}</div>
+ <div id="suggestion" aria-live="polite"></div><div id="assistEditorResult" aria-live="polite"></div>
  ${field('Titel','title',i.title)}<label class="field">Beschreibung<textarea name="description" rows="3" required maxlength="1500" placeholder="Was sollte man über den Artikel wissen?">${esc(i.description)}</textarea></label>
  ${select('Angebot','type',['Tauschen','Gratis'],i.gift?'Gratis':'Tauschen')}<div class="pair">${select('Kategorie','category',cats.slice(1,-1).concat('Sonstiges'),i.category)}${select('Zustand','quality',qualities,i.quality)}</div>
+ <div id="wish">${field('Tauschwunsch','wish',i.wish,'maxlength="90" placeholder="z. B. Brettspiel"')}</div>
  <h3>Abholort</h3><div class="pair">${field('PLZ','zip',i.zip,'required inputmode="numeric" pattern="[0-9]{4}" maxlength="4"')}${field('Ort','city',i.city)}</div>
  ${field('Strasse und Hausnummer','street',read('address-'+uid()+'-'+i.id,''),'placeholder="Optional · nur auf diesem Gerät" maxlength="120"')}${demo?'':'<p class="note">Foto, Anzeigename, PLZ, Ort und Beschreibung sind öffentlich sichtbar. Deine Strasse bleibt auf diesem Gerät.</p>'}${submit(i.id?'Änderungen speichern':'Veröffentlichen')}</form>`);
- if(picture)$('.upload').style.backgroundImage='url("'+picture+'")';
- $('.upload input').onchange=async e=>{
- const input=e.target,f=input.files[0],form=input.form;if(!f)return;
- const button=form.querySelector('button'),preview=form.querySelector('.upload');
- input.disabled=true;button.disabled=true;
- try{
- const image=await createImageBitmap(f),c=document.createElement('canvas'),r=Math.min(1,900/Math.max(image.width,image.height));
- c.width=Math.max(1,Math.round(image.width*r));c.height=Math.max(1,Math.round(image.height*r));
- c.getContext('2d').drawImage(image,0,0,c.width,c.height);image.close();
- if(!form.isConnected)return;
- let jpeg=c.toDataURL('image/jpeg',.78);
- if(jpeg.length>=1200000)jpeg=c.toDataURL('image/jpeg',.65);
- picture=jpeg;preview.style.backgroundImage='url('+picture+')';preview.querySelector('span').textContent='Foto ändern';$('.error').textContent='';
- }catch{
-   input.value='';
-   if(form.isConnected)error(Error('Bitte wähle ein lesbares Bild, etwa JPG oder PNG.'));
- }finally{input.disabled=false;button.disabled=false}
- }
+ setupGallery(i);
+ const type=$('#editor [name=type]');
+ const wish=$('#wish input');
+ type.onchange=()=>{wish.disabled=type.value==='Gratis';$('#wish').hidden=wish.disabled};
+ type.onchange();
 }
+
 function account(){
  const mine=items.filter(i=>available(i)&&i.owner===uid());
- panel('Konto',`<div class="spread profile"><div class="row">${avatar()}<div><h3>${esc(session.name)}</h3><small>${esc(mine[0]?.city||'')} · ${mine.length} Inserat${mine.length===1?'':'e'}</small></div></div>${btn('logout','Abmelden','secondary')}</div>${demo?'<p class="note">Lokale Demo · Inserate, Konten und Chats bleiben in diesem Browser.</p>':''}<div class="spread"><h2>Meine Inserate</h2>${btn('new',ic('plus')+'Inserat','primary')}</div><div class="grid">${cards(mine,'Noch keine Inserate','new','Inserat erstellen')}</div>`)
+ panel('Konto',`<div class="spread profile"><div class="row">${avatar()}<div><h3>${esc(session.name)}</h3><small>${esc(mine[0]?.city||'')} · ${mine.length} Inserat${mine.length===1?'':'e'}</small></div></div>${btn('logout','Abmelden','secondary')}</div>${demo?'<p class="note">Lokale Demo · Inserate, Konten und Chats bleiben in diesem Browser.</p>':''}<div class="row wrap market-tools">${btn('chain','Tauschketten','secondary')}${btn('reportRecap','Jahresrückblick','secondary')}${btn('trades','Tauschanfragen','secondary')}${reviewer?btn('groupReview','Moderationshinweise','secondary'):''}</div><div class="spread"><h2>Meine Inserate</h2>${btn('new',ic('plus')+'Inserat','primary')}</div><div class="grid">${cards(mine,'Noch keine Inserate','new','Inserat erstellen')}</div>`)
 }
 const threadRow=(i,a,name,sub)=>btn(a,`${i.photo?'<img src="'+esc(i.photo)+'" alt="">':''}<span><strong>${esc(name)}</strong><small>${esc(i.title)}${i.status==='removed'?' · Entfernt':''}</small><small class="note">${esc(sub)}</small></span>`,'row thread');
 function chats(){
@@ -226,25 +223,32 @@ function talk(id,guest=uid()){
 let startup=0;
 function go(a){
  const [k,id,guest]=a.split(':');modal.close();active='';
- if(['account','new','chats','talk','edit'].includes(k)&&!uid()){pending=a;auth(false);return}
+ if(['account','new','chats','talk','edit','trades','matches'].includes(k)&&!uid()){pending=a;auth(false);return}
  ++startup;
  page=k==='talk'?'chats':k;nav();
  switch(k){
  case 'market':market();break;
  case 'likes':main.innerHTML='<h1 class="section">Merkliste</h1><div class="grid">'+cards(items.filter(i=>available(i)&&likes().includes(i.id)),'Noch nichts gemerkt')+'</div>';break;
  case 'account':account();break;
+ case 'show':detail(get(id));break;
+ case 'matches':matchList();break;
  case 'edit':case 'new':if(id&&get(id)?.owner!==uid())return go('market');editor(get(id));break;
  case 'chats':chats();break;
  case 'talk':talk(id,guest);break;
  }
  window.scrollTo(0,0)
 }
-function reset(){cat='Alle';q='';filters={};order='Neueste';go('market')}
+function reset(){smartQuery=false;cat='Alle';q='';filters={};order='Neueste';go('market')}
 function error(e){const el=$(modal.open?'dialog .error':'main .error');const msg=e.name==='QuotaExceededError'?'Speicher voll. Lösche ein altes Inserat oder wähle ein kleineres Bild.':e.message;if(el)el.textContent=msg;else toast(msg)}
 async function navigate(a){
  go(a);
  if(!uid()||modal.open)return;
  if(page==='chats')await refreshChat();
+ if(page==='account'){
+  const user=uid();
+  const allowed=demo?user==='Lukas':Boolean((await api('rest/v1/market_moderators?select=member').catch(()=>[])).length);
+  if(uid()===user&&page==='account'&&reviewer!==allowed){reviewer=allowed;account()}
+ }
 }
 async function signed(){
  const destination=pending||'account';
@@ -258,6 +262,40 @@ document.addEventListener('click',async e=>{
  const a=b.dataset.action,[k,id]=a.split(':'),i=get(id);
  try{switch(k){
  case 'retry':await start();break;
+ case 'recognise':await recognise(b);break;
+ case 'applyAI':useSuggestion();break;
+ case 'groupPhoto':modal.querySelector('.gallery')?.children[Number(id)]?.scrollIntoView({block:'nearest',inline:'start'});break;
+ case 'natural':case 'similarPhoto':case 'offerQuestion':case 'translateOffer':case 'photoCheck':
+ case 'conditionHelp':case 'chain':case 'chainDraft':case 'conflictHelp':case 'suggestBundle':
+   await assistAction(k,id,b);break;
+ case 'reportRecap':await syncGroupTrades();await assistAction(k,id,b);break;
+ case 'trades':await showGroupTrades();break;
+ case 'groupCounter':showGroupCounter(id);break;
+ case 'groupReview':await groupReview();break;
+ case 'searches':modal.close();page='searches';searchPanel();break;
+ case 'watch':{
+   const entries=watches(),s={id:crypto.randomUUID(),q,cat,filters:{...filters},smart:smartQuery,news:[]};
+   if(entries.length>=30)throw Error('Entferne zuerst einen alten Suchauftrag.');
+   if(entries.some(r=>watchLabel(r)===watchLabel(s)))return toast('Diese Suche ist bereits gespeichert.');
+   s.seen=hitIds(items,s);save(searchKey(),[s,...entries]);searchPanel();break;
+ }
+ case 'deleteWatch':save(searchKey(),watches().filter(t=>t.id!==id));searchPanel();break;
+ case 'useWatch':{
+   const rows=watches(),s=rows.find(r=>r.id===id);if(!s)break;
+   q=s.q;cat=s.cat;filters=s.filters;smartQuery=!!s.smart;s.news=[];save(searchKey(),rows);go('market');break;
+ }
+ case 'ask':
+   if(!uid()){pending='show:'+id;return auth(false)}
+   b.disabled=true;
+   try{await exchange('request',id)}finally{b.disabled=false}
+   break;
+ case 'exchange':{
+   const step=a.split(':')[2];
+   if(step==='complete'&&!confirm('Habt ihr die Artikel bereits übergeben?'))break;
+   b.disabled=true;
+   try{await exchange(step,id)}finally{b.disabled=false}
+   break;
+ }
  case 'close':modal.close();break;
  case 'show':detail(i);break;
  case 'related':{
@@ -288,7 +326,7 @@ document.addEventListener('click',async e=>{
    }finally{b.disabled=false}
    break;
  case 'logout':
-   try{await logout()}finally{pending='';items=[];await start()}
+   try{await logout()}finally{pending='';items=[];trades=[];reviewer=false;await start()}
    toast('Du bist abgemeldet');break;
  case 'signup':case 'login':auth(k==='signup');break;
  case 'demo':if(!demo)return;setSession({id:'Lukas',name:'Lukas'});await signed();break;
@@ -299,7 +337,15 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),submitter=e.submitter;if(submitter)submitter.disabled=true;
+ if(f.dataset.busy){if(submitter)submitter.disabled=false;return}
  try{switch(f.id){
+ case 'assistSearch':case 'assistQuestion':case 'assistConflict':case 'assistTranslate':case 'assistPhoto':
+   await assistSubmit(f);break;
+ case 'counter':{
+   const selection=new FormData(f).getAll('selection');
+   if(!selection.length)throw Error('Wähle mindestens einen Gegenartikel.');
+   await exchange('propose',f.dataset.id,selection);break;
+ }
  case 'search':feed();$('#heading').scrollIntoView({behavior:'smooth',block:'nearest'});break;
  case 'filters':filters=d;if(cat==='Gratis'&&d.type==='Tauschen')cat='Alle';modal.close();market();break;
  case 'login':case 'signup':if(f.id==='signup'&&d.password!==d.repeat)throw Error('Die Passwörter stimmen nicht überein.');if(await login(d,f.id==='signup')===false){
@@ -313,12 +359,13 @@ document.addEventListener('submit',async e=>{
  if(!uid())throw Error('Bitte melde dich erneut an.');
  if(!picture||!d.title.trim()||!d.description.trim()||!d.city.trim())throw Error('Bitte ergänze Foto, Titel, Beschreibung und Ort.');
  const id=f.dataset.id||crypto.randomUUID(),{type,street,...rest}=d;
- const saveButton=f.querySelector('button'),label=saveButton.textContent;
+ const saveButton=submitter||f.querySelector('button[type=submit]'),label=saveButton.textContent;
+ f.dataset.busy='true';
  saveButton.textContent='Wird gespeichert …';
  $('.error').textContent='';
  try{
-   await changeItem({...rest,id,photo:picture,gift:type==='Gratis',owner:uid(),author:session.name},f.dataset.id?'PATCH':'POST');
- }finally{saveButton.textContent=label}
+   await changeItem({...rest,id,photo:picture,album:gallery.slice(),gift:type==='Gratis',owner:uid(),author:session.name},f.dataset.id?'PATCH':'POST');
+ }finally{delete f.dataset.busy;saveButton.textContent=label}
  save('address-'+uid()+'-'+id,street);reset();toast(f.dataset.id?'Änderungen gespeichert':'Inserat veröffentlicht');break}
  case 'message':{
  if(!d.body.trim())return;const [,item,guest]=active.split(':'),nickname=guest===uid()?session.name:messages.find(m=>m.item===item&&m.guest===guest).nickname;
@@ -404,7 +451,7 @@ async function refreshMarket(){
    if(!await syncOffers()||page!=='market'||modal.open||!$('#results'))return;
    $('#market-error').textContent='';
    if(user!==uid())nav();
-   if(JSON.stringify(renderedOffers)!==JSON.stringify(items))feed();
+   if(JSON.stringify(renderedOffers)!==JSON.stringify(items)){feed();checkAlerts(items)}
  }catch{
    if($('#market-error'))$('#market-error').textContent='Der Markt konnte nicht aktualisiert werden. Du siehst den letzten Stand.';
  }finally{refreshingMarket=false}
