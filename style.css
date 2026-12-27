@@ -322,6 +322,7 @@ dialog:has(.listing){
 #market-error:not(:empty){margin-bottom:16px}
 
 /* Local assistance and photo gallery */
+.row.wrap { flex-wrap:wrap; }
 .market-tools,.assist-tools { margin:12px 0; }
 .assist-panel { min-width:0; overflow-wrap:anywhere; }
 .assist-panel h2 { padding-right:42px; }
