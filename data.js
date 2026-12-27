@@ -51,7 +51,7 @@ const examples=[
 ['Holzspielzeug','Mia','Kriens','Spiele','Sehr gut',true,'Kleiner Igel aus Holz mit vier Rollen.'],
 ['Brettspiel','Lukas','Luzern','Spiele','Gut',false,'Vollständig und gut erhalten. Für zwei bis vier Personen.'],
 ['Laufrad','Lukas','Luzern','Sport','Sehr gut',false,'Blaues Laufrad mit höhenverstellbarem Sattel.']
-].map(([title,author,city,category,quality,gift,description],i)=>({id:String(i),owner:author,author,title,city,category,quality,gift,description,photo:i+'.jpg'}));
+].map(([title,author,city,category,quality,gift,description],i)=>({id:String(i),owner:author,author,title,city,category,quality,gift,description,zip:({Luzern:'6003',Zürich:'8001',Kriens:'6010',Bern:'3011',Zug:'6300',Basel:'4001'})[city],wish:({0:'Brettspiel',3:'Rucksack',10:'Kamera'})[i]||'',photo:i+'.jpg'}));
 const samples=[['9','Lukas','Danke für den Tausch!'],['8','Lukas','Ist sie noch verfügbar?'],['0','Lukas','Hoi Elena, würdest du den Rucksack gegen ein Brettspiel tauschen?'],['0','Elena','Gerne! Wann passt es dir?']].map(([item,sender,body])=>({item,sender,body,guest:'Lukas',nickname:'Lukas'}));
 const sessionKey = demo ? 'demoUser' : 'boerse-user-' + endpoint;
 function readSession() {
@@ -216,6 +216,9 @@ async function syncMessages() {
 const available = item => !item.hidden && (!item.status || item.status==='available');
 const storagePath='storage/v1/object/boerse-images/';
 
+const photoUrl=path=>endpoint+'/storage/v1/object/public/boerse-images/'+path;
+const pictures=item=>item.photos?.length?(demo?item.photos.slice():item.photos.map(photoUrl)):[item.photo].filter(Boolean);
+
 function marketItem(row) {
   // Older listings contain a JPEG data URL. Newer listings store file paths.
   const first=row.photos?.[0];
@@ -288,9 +291,10 @@ async function changeItem(item,action){
   }
   if(demo){
     const rest=read('offers',examples).filter(x=>x.id!==item.id);
+    const {album,...demoItem}=item;
     const next=action==='DELETE'
       ? {id:old.id, owner:user, author:old.author, title:old.title, status:'removed'}
-      : item;
+      : {...demoItem,photos:album||item.photos};
     save('offers',[next,...rest]);
     await syncOffers();
     return;
@@ -310,22 +314,32 @@ async function changeItem(item,action){
   }
   const {id,title,description,category,quality,city,zip,gift,photo}=item;
   const fields={title,description,category,quality,city,zip,gift};
+  if(gift||typeof item.wish==='string')fields.wish=gift?'':item.wish.slice(0,90);
   if(action==='POST')Object.assign(fields,{id,author:session.name});
   const previous=old?.photos||[];
-  const newPhoto=photo!==old?.photo;
-  let upload;
-  if(newPhoto){
-    upload=await uploadPhoto(photo,user);
-    if(upload){
-      fields.photo=upload;
-      fields.photos=[upload,...previous.slice(1)];
-    }else{
-      // The offers table also accepts a single inline JPEG below 1,200,000 characters.
-      if(previous.length>1)throw Error('Der Fotospeicher ist nicht erreichbar. Deine Galerie bleibt unverändert. Bitte versuche es später erneut.');
-      if(photo.length>=1200000)throw Error('Der Fotospeicher ist nicht erreichbar. Bitte wähle ein kleineres Foto oder versuche es später erneut.');
-      fields.photo=photo;
-      fields.photos=[];
+  const uploads=[];
+  const chosen = item.album || (photo===old?.photo ? pictures(old) : [photo,...previous.slice(1).map(photoUrl)]);
+  if(chosen.length<1||chosen.length>6)throw Error('Wähle ein bis sechs Fotos.');
+  const kept=[];
+  try{
+    for(const src of chosen){
+      const same=previous.find(key=>photoUrl(key)===src);
+      if(same){kept.push(same);continue}
+      if(chosen.length===1 && src===old?.photo && !previous.length)continue;
+      const uploaded=await uploadPhoto(src,user);
+      if(!uploaded){
+        if(chosen.length!==1)throw Error('Der Fotospeicher ist nicht erreichbar. Die Galerie bleibt unverändert.');
+        if(src.length>=1200000)throw Error('Der Fotospeicher ist nicht erreichbar. Bitte wähle ein kleineres Foto oder versuche es später erneut.');
+        fields.photo=src;
+        fields.photos=[];
+        break;
+      }
+      uploads.push(uploaded);kept.push(uploaded);
     }
+    if(kept.length){fields.photo=kept[0];fields.photos=kept}
+  }catch(problem){
+    if(uploads.length&&uid()===user)await removePhotos(uploads).catch(()=>{});
+    throw problem;
   }
   const path='rest/v1/offers'+(action==='POST'?'':'?id=eq.'+encodeURIComponent(id));
   let rows;
@@ -335,13 +349,13 @@ async function changeItem(item,action){
     if(!rows?.length)throw Error('Das Inserat konnte nicht geändert werden.');
   }catch(e){
     // Only clean up rejected writes. An interrupted response may already have committed.
-    if(upload && e.status>=400 && e.status<500 && uid()===user)await removePhotos([upload]).catch(()=>{});
+    if(uploads.length && e.status>=400 && e.status<500 && uid()===user)await removePhotos(uploads).catch(()=>{});
     throw e;
   }
   ++revision;
   items=items.filter(x=>x.id!==id);
   items.unshift(marketItem(rows[0]));
-  const removed=newPhoto?previous.slice(0,1):[];
+  const removed=fields.photos?previous.filter(key=>!fields.photos.includes(key)):[];
   if(removed.length && user===uid())await removePhotos(removed).catch(()=>toast('Alte Bilder konnten nicht entfernt werden.'));
 }
 
